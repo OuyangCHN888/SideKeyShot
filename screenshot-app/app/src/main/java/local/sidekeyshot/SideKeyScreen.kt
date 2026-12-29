@@ -127,6 +127,8 @@ internal data class ScreenData(
     val model: String = "deepseek-flash",
     val webSearch: Boolean = false,
     val webSearchSupported: Boolean = true,
+    val thinking: Boolean = false,
+    val thinkingEffort: String = "high",
     val answer: String = "",
     val webRunning: Boolean = false,
     val addresses: List<String> = emptyList(),
@@ -136,7 +138,7 @@ internal data class ScreenData(
 internal enum class Editable(val label: String) { ApiKey("DeepSeek API Key"), Model("解答模型"), Prompt("解答提示词") }
 internal enum class Action {
     Root, OverlayPermission, ToggleCapture, Capture, ToggleOverlay, Learn, BindDefault, ClearBinding,
-    ToggleMode, ToggleWebSearch, Solve, ClearPending, CopyAnswer, ClearCounts, ToggleWeb, RefreshWeb, CopyUrl, DeleteShots,
+    ToggleMode, ToggleWebSearch, ToggleThinking, CycleThinkingEffort, Solve, ClearPending, CopyAnswer, ClearCounts, ToggleWeb, RefreshWeb, CopyUrl, DeleteShots,
 }
 
 private val Brand = Color(0xFF0B6B5C)
@@ -394,6 +396,24 @@ private fun Capture(data: ScreenData, action: (Action) -> Unit, edit: (Editable)
                 else -> "由 DeepSeek 按需搜索，答案附上来源"
             },
         ) { action(Action.ToggleWebSearch) }
+        Rule()
+        ToggleSetting(
+            R.drawable.sks_spark, "思考模式",
+            checked = data.thinking,
+            enabled = true,
+            detail = if (data.thinking) "先推理再作答；响应更慢，输出 token 预算随等级提高"
+            else "直接作答；开启后先推理，答案通常更稳",
+        ) { action(Action.ToggleThinking) }
+        if (data.thinking) {
+            Rule()
+            SettingRow(
+                R.drawable.sks_spark, "思考等级",
+                click = { action(Action.CycleThinkingEffort) },
+                detail = "点击切换：低 → 高 → 最高（8K / 16K / 32K）",
+            ) {
+                StatusBadge(thinkingEffortLabel(data.thinkingEffort), BadgeTone.Neutral, arrow = true)
+            }
+        }
         Rule()
         Setting(R.drawable.sks_key, "DeepSeek API Key", if (data.hasKey) "已设置" else "未设置",
             if (data.hasKey) BadgeTone.Success else BadgeTone.Warning) { edit(Editable.ApiKey) }
@@ -859,6 +879,12 @@ private fun IconTile(icon: Int, large: Boolean = false) {
 @Composable
 private fun Glyph(icon: Int, tint: Color = Brand, modifier: Modifier = Modifier.size(20.dp)) {
     Icon(painterResource(icon), contentDescription = null, modifier = modifier, tint = tint)
+}
+
+private fun thinkingEffortLabel(value: String): String = when (value) {
+    "low" -> "低"
+    "max" -> "最高"
+    else -> "高"
 }
 
 @Composable

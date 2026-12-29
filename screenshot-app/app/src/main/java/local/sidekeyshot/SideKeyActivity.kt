@@ -73,7 +73,11 @@ class SideKeyActivity : ComponentActivity() {
             model = getSetting(Editable.Model),
             webSearch = prefs.getBoolean(AiSolver.WEB_SEARCH_SETTING, false),
             webSearchSupported = AiSolver.supportsWebSearch(prefs),
-            answer = MathText.format(prefs.getString("answer", "")),
+            thinking = prefs.getBoolean(AiSolver.THINKING_SETTING, false),
+            thinkingEffort = AiSolver.normalizeThinkingEffort(
+                prefs.getString(AiSolver.THINKING_EFFORT_SETTING, AiSolver.THINKING_HIGH).orEmpty()),
+            // ShotService 已经完成排版，这里再跑一次会把集合花括号等字面量误删。
+            answer = prefs.getString("answer", "").orEmpty(),
             webRunning = web != null,
             addresses = addresses,
             overlayPermission = Settings.canDrawOverlays(this),
@@ -125,6 +129,11 @@ class SideKeyActivity : ComponentActivity() {
             Action.ToggleWebSearch -> if (data.webSearch || (data.aiMode && data.webSearchSupported)) {
                 prefs.edit().putBoolean(AiSolver.WEB_SEARCH_SETTING, !data.webSearch).apply()
             }
+            Action.ToggleThinking -> prefs.edit()
+                .putBoolean(AiSolver.THINKING_SETTING, !data.thinking).apply()
+            Action.CycleThinkingEffort -> prefs.edit()
+                .putString(AiSolver.THINKING_EFFORT_SETTING,
+                    AiSolver.nextThinkingEffort(data.thinkingEffort)).apply()
             Action.Solve -> service?.solvePending()
             Action.ClearPending -> service?.clearPending()
             Action.CopyAnswer -> copy("答案", data.answer)

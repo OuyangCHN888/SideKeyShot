@@ -5,10 +5,17 @@
 sks_font:
 .incbin "@PANEL_FONT@"
 .size sks_font, .-sks_font
+.global sks_fallback_font
+.type sks_fallback_font,%object
+sks_fallback_font:
+.incbin "@FALLBACK_FONT@"
+.size sks_fallback_font, .-sks_fallback_font
 .global sks_licenses
 .type sks_licenses,%object
 sks_licenses:
 .ascii "Noto Sans SC subset — Copyright 2014-2021 Adobe (http://www.adobe.com/).\n"
+.incbin "@FONT_LICENSE@"
+.ascii "\nNoto Sans fallback subset — Copyright 2022 The Noto Project Authors (https://github.com/notofonts/latin-greek-cyrillic).\n"
 .incbin "@FONT_LICENSE@"
 .ascii "\ncJSON\n"
 .incbin "@JSON_LICENSE@"

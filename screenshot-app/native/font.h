@@ -23,6 +23,8 @@ public:
 
 private:
     stbtt_fontinfo info{};
+    stbtt_fontinfo fallback{};
     bool initialized;
+    bool fallbackInitialized;
     std::unordered_map<uint64_t, Glyph> glyphs;
 };

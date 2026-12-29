@@ -5,6 +5,7 @@
 #include <cmath>
 
 extern "C" const unsigned char sks_font[];
+extern "C" const unsigned char sks_fallback_font[];
 
 std::u32string decodeText(std::string_view utf8) {
     std::u32string result;
@@ -33,21 +34,36 @@ std::u32string decodeText(std::string_view utf8) {
     return result;
 }
 
-Font::Font() : initialized(stbtt_InitFont(&info, sks_font, 0) != 0) { }
+Font::Font() :
+        initialized(stbtt_InitFont(&info, sks_font, 0) != 0),
+        fallbackInitialized(stbtt_InitFont(&fallback, sks_fallback_font, 0) != 0) { }
 
 const Font::Glyph& Font::glyph(char32_t character, int size) {
+    const stbtt_fontinfo* source = &info;
     int index = stbtt_FindGlyphIndex(&info, static_cast<int>(character));
-    if (!index) index = stbtt_FindGlyphIndex(&info, 0x25a1);
-    const auto key = (static_cast<uint64_t>(size) << 32) | static_cast<unsigned>(index);
+    int fontId = 0;
+    if (!index && fallbackInitialized) {
+        index = stbtt_FindGlyphIndex(&fallback, static_cast<int>(character));
+        if (index) {
+            source = &fallback;
+            fontId = 1;
+        }
+    }
+    if (!index) {
+        source = &info;
+        index = stbtt_FindGlyphIndex(&info, 0x25a1);
+    }
+    const auto key = (static_cast<uint64_t>(size) << 33) |
+            (static_cast<uint64_t>(fontId) << 32) | static_cast<unsigned>(index);
     if (auto found = glyphs.find(key); found != glyphs.end()) return found->second;
     // 保留常用字形，避免长期处理不同答案时缓存无限增长。
     if (glyphs.size() >= 4096) glyphs.clear();
     Glyph result{};
-    const float scale = stbtt_ScaleForMappingEmToPixels(&info, static_cast<float>(size));
+    const float scale = stbtt_ScaleForMappingEmToPixels(source, static_cast<float>(size));
     int advance, bearing;
-    stbtt_GetGlyphHMetrics(&info, index, &advance, &bearing);
+    stbtt_GetGlyphHMetrics(source, index, &advance, &bearing);
     result.advance = std::max(1, static_cast<int>(std::lround(advance * scale)));
-    auto* pixels = stbtt_GetGlyphBitmap(&info, scale, scale, index,
+    auto* pixels = stbtt_GetGlyphBitmap(source, scale, scale, index,
             &result.width, &result.height, &result.x, &result.y);
     if (pixels) {
         result.alpha.assign(pixels, pixels + result.width * result.height);

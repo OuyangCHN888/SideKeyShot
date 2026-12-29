@@ -39,6 +39,12 @@ final class AiSolver {
     static final String DEFAULT_MODEL = "deepseek-flash";
     static final String DEFAULT_ENDPOINT = "https://api.deepseek.com/chat/completions";
     static final String WEB_SEARCH_SETTING = "ai_web_search";
+    static final String THINKING_SETTING = "ai_thinking";
+    static final String THINKING_EFFORT_SETTING = "ai_thinking_effort";
+    static final String THINKING_LOW = "low";
+    static final String THINKING_HIGH = "high";
+    static final String THINKING_MAX = "max";
+    static final int MAX_TOKENS = 1500;
     static final String DEFAULT_PROMPT = "解答这些题目：选择题和填空题只给题号和答案；解答题给题号、解题过程和答案。";
     private static final String LEGACY_PROMPT = "解答这些题目，只需要给我题号和答案就行";
 
@@ -52,6 +58,30 @@ final class AiSolver {
 
     private static SharedPreferences prefs(Context context) {
         return context.getSharedPreferences(ShotService.PREFS, Context.MODE_PRIVATE);
+    }
+
+    static String normalizeThinkingEffort(String value) {
+        if (THINKING_LOW.equals(value)) return THINKING_LOW;
+        if (THINKING_MAX.equals(value)) return THINKING_MAX;
+        // minimal / medium / xhigh / ultra 等官方别名按 API 的映射归类。
+        if ("minimal".equals(value)) return THINKING_LOW;
+        if ("ultra".equals(value)) return THINKING_MAX;
+        return THINKING_HIGH;
+    }
+
+    static String nextThinkingEffort(String value) {
+        switch (normalizeThinkingEffort(value)) {
+            case THINKING_LOW: return THINKING_HIGH;
+            case THINKING_MAX: return THINKING_LOW;
+            default: return THINKING_MAX;
+        }
+    }
+
+    private static int maxTokens(boolean thinking, String effort) {
+        if (!thinking) return MAX_TOKENS;
+        if (THINKING_MAX.equals(effort)) return 32768;
+        if (THINKING_LOW.equals(effort)) return 8192;
+        return 16384;
     }
 
     static boolean supportsWebSearch(SharedPreferences settings) {
@@ -80,6 +110,9 @@ final class AiSolver {
         String model = settings.getString("ai_model", DEFAULT_MODEL);
         String endpoint = settings.getString("ai_endpoint", DEFAULT_ENDPOINT);
         boolean webSearch = settings.getBoolean(WEB_SEARCH_SETTING, false);
+        boolean thinking = settings.getBoolean(THINKING_SETTING, false);
+        String thinkingEffort = normalizeThinkingEffort(
+                settings.getString(THINKING_EFFORT_SETTING, THINKING_HIGH));
         if (webSearch && !supportsWebSearch(model, endpoint)) {
             return new Result(null, "联网搜索需要 DeepSeek 官方接口和 deepseek-flash 模型", BigDecimal.ZERO);
         }
@@ -88,14 +121,18 @@ final class AiSolver {
 
         BigDecimal cost = BigDecimal.ZERO;
         try {
-            String body = requestBody(model, prompt, shots, webSearch);
+            String body = requestBody(model, prompt, shots, webSearch, thinking, thinkingEffort);
             Instant requestTime = Instant.now();
             cost = null;
-            JSONObject response = new JSONObject(post(endpoint, key, body, webSearch));
+            int readTimeout = webSearch ? 180000 : thinking
+                    ? (THINKING_MAX.equals(thinkingEffort) ? 300000 : 180000) : 90000;
+            JSONObject response = new JSONObject(post(endpoint, key, body, readTimeout));
             cost = DeepSeekCost.estimate(endpoint, model, response, requestTime);
             String content = parseAnswer(response, webSearch);
-            if (content == null || content.isEmpty()) {
-                return new Result(null, "接口没有返回内容", cost);
+            if (content == null || content.trim().isEmpty()) {
+                boolean exhausted = "length".equals(finishReason(response));
+                return new Result(null, thinking && exhausted
+                        ? "思考过程耗尽了 max_tokens，未生成正文" : "接口没有返回内容", cost);
             }
             return new Result(content, null, cost);
         } catch (Exception error) {
@@ -104,7 +141,8 @@ final class AiSolver {
         }
     }
 
-    static String requestBody(String model, String prompt, java.util.List<byte[]> shots, boolean webSearch)
+    static String requestBody(String model, String prompt, java.util.List<byte[]> shots,
+                              boolean webSearch, boolean thinking, String thinkingEffort)
             throws Exception {
         JSONArray content = new JSONArray();
         for (byte[] png : shots) {
@@ -120,25 +158,26 @@ final class AiSolver {
         content.put(text);
         JSONObject message = new JSONObject().put("role", "user").put("content", content);
         JSONArray messages = new JSONArray().put(message);
+        String effort = normalizeThinkingEffort(thinkingEffort);
         JSONObject body = new JSONObject()
                 .put("model", model)
                 .put("messages", messages)
                 .put("stream", false)
-                .put("max_tokens", 1500)
-                // 关掉思考：否则 reasoning 会吃光 token，content 返回空
-                .put("thinking", new JSONObject().put("type", "disabled"));
+                .put("max_tokens", maxTokens(thinking, effort))
+                .put("thinking", new JSONObject().put("type", thinking ? "enabled" : "disabled"));
+        if (thinking) body.put("reasoning_effort", effort);
         if (webSearch) {
             body.put("tools", new JSONArray().put(new JSONObject().put("type", "deepseek_web_search")));
         }
         return body.toString();
     }
 
-    private static String post(String endpoint, String key, String body, boolean webSearch) throws IOException {
+    private static String post(String endpoint, String key, String body, int readTimeout) throws IOException {
         HttpURLConnection connection = (HttpURLConnection) new URL(endpoint).openConnection();
         try {
             connection.setRequestMethod("POST");
             connection.setConnectTimeout(15000);
-            connection.setReadTimeout(webSearch ? 180000 : 90000);
+            connection.setReadTimeout(readTimeout);
             connection.setDoOutput(true);
             connection.setRequestProperty("Content-Type", "application/json; charset=utf-8");
             connection.setRequestProperty("Authorization", "Bearer " + key);
@@ -156,6 +195,13 @@ final class AiSolver {
         } finally {
             connection.disconnect();
         }
+    }
+
+    private static String finishReason(JSONObject json) {
+        JSONArray choices = json.optJSONArray("choices");
+        if (choices == null || choices.length() == 0) return "";
+        JSONObject first = choices.optJSONObject(0);
+        return first == null ? "" : first.optString("finish_reason");
     }
 
     static String parseAnswer(JSONObject json, boolean webSearch) throws Exception {
