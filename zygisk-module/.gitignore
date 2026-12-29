@@ -1,0 +1,13 @@
+.gradle/
+build/
+build-native/
+app/build/
+local.properties
+.idea/
+*.iml
+.DS_Store
+.cxx/
+.externalNativeBuild/
+captures/
+FlagSecureWhitelist-*.zip
+*.apk

@@ -1,0 +1,6 @@
+id=flagsecure_whitelist
+name=FlagSecure Whitelist
+version=v1.0.0
+versionCode=10000
+author=Local
+description=Clear FLAG_SECURE only in whitelisted app processes; no LSPosed required. Edit whitelist.txt to choose apps.

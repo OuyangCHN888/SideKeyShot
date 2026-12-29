@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="side_key_background">#F4F2EB</color>
+    <style name="Theme.SideKeyShot" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/side_key_background</item>
+        <item name="android:statusBarColor">@color/side_key_background</item>
+        <item name="android:navigationBarColor">@color/side_key_background</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+</resources>

@@ -1,0 +1,4 @@
+# FlagSecure Whitelist
+# One Android package name per line. Lines starting with # are ignored.
+# Changes apply to newly started/restarted apps; no reboot is required.
+com.chaoxing.mobile

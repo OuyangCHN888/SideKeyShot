@@ -1,0 +1,19 @@
+.section .rodata,"a",%progbits
+.p2align 4
+.global sks_font
+.type sks_font,%object
+sks_font:
+.incbin "@PANEL_FONT@"
+.size sks_font, .-sks_font
+.global sks_licenses
+.type sks_licenses,%object
+sks_licenses:
+.ascii "Noto Sans SC subset — Copyright 2014-2021 Adobe (http://www.adobe.com/).\n"
+.incbin "@FONT_LICENSE@"
+.ascii "\ncJSON\n"
+.incbin "@JSON_LICENSE@"
+.ascii "\nstb_truetype\n"
+.incbin "@STB_LICENSE@"
+.byte 0
+.size sks_licenses, .-sks_licenses
+.section .note.GNU-stack,"",%progbits

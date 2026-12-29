@@ -1,0 +1,15 @@
+# build outputs
+dist/
+build/
+build-native/
+.gradle/
+.kotlin/
+.externalNativeBuild/
+.cxx/
+.idea/
+*.iml
+local.properties
+*.apk
+*.zip
+*.log
+.DS_Store

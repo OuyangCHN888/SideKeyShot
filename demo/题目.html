@@ -1,0 +1,484 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light">
+<meta name="theme-color" content="#0b5b4d">
+<title>学习通 · 在线考试（模拟）</title>
+<style>
+:root{
+  --bg:#eef2ee;
+  --app:#f5f7f5;
+  --surface:#ffffff;
+  --ink:#16241e;
+  --body:#26352e;
+  --muted:#75817a;
+  --line:#e3eae5;
+  --line-soft:#edf2ee;
+  --brand:#0b6b5c;
+  --brand-deep:#084d43;
+  --brand-soft:#eaf4f0;
+  --accent:#c94b2b;
+  --accent-soft:#fff5ee;
+  --gold:#ae761f;
+  --mono:"SFMono-Regular","Cascadia Code","Consolas","Liberation Mono",monospace;
+  --sans:"PingFang SC","HarmonyOS Sans SC","Microsoft YaHei UI","Microsoft YaHei",sans-serif;
+  --math:"Cambria Math","STIX Two Math","Times New Roman",serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#dfe6e1;color:var(--ink);font-family:var(--sans);-webkit-font-smoothing:antialiased}
+body{overflow:hidden}
+button{font:inherit;color:inherit}
+button:focus-visible,.work:focus-visible{outline:2px solid #e07b56;outline-offset:2px}
+.app{width:100%;max-width:480px;height:100vh;height:100dvh;margin:0 auto;background:var(--app);display:flex;flex-direction:column;position:relative;overflow:hidden;box-shadow:0 0 80px rgba(8,38,30,.16)}
+/* top */
+.topbar{flex:none;background:linear-gradient(145deg,#0d705f,#084d43);color:#fff;padding:calc(11px + env(safe-area-inset-top)) 16px 0}
+.top-row{display:flex;align-items:center;gap:9px;min-height:30px}
+.logo{width:27px;height:27px;border-radius:8px;background:rgba(255,255,255,.14);display:grid;place-items:center;font-weight:800;font-size:15px;letter-spacing:-.04em;border:1px solid rgba(255,255,255,.2)}
+.brand{font-size:19px;line-height:1;font-weight:760;letter-spacing:.015em;white-space:nowrap}
+.brand small{font-size:10px;font-weight:500;opacity:.78;margin-left:6px;letter-spacing:.04em}
+.sim{font-size:9.5px;font-weight:600;padding:2px 6px;border:1px solid rgba(255,255,255,.3);border-radius:3px;opacity:.9}
+.timer{margin-left:auto;font-family:var(--mono);font-size:12.5px;padding:4px 9px;border-radius:20px;background:rgba(255,255,255,.12);display:flex;align-items:center;gap:5px;font-variant-numeric:tabular-nums}
+.timer i{display:inline-block;width:7px;height:7px;border-radius:50%;background:#ffd877;box-shadow:0 0 0 3px rgba(255,216,119,.16)}
+.candidate{display:flex;justify-content:space-between;gap:10px;padding:7px 0 9px;font-size:10.5px;line-height:1.2;opacity:.76;border-bottom:1px solid rgba(255,255,255,.15);white-space:nowrap;overflow:hidden}
+.candidate span:last-child{text-overflow:ellipsis;overflow:hidden}
+.mode-bar{flex:none;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:7px 15px;background:#fff;border-bottom:1px solid var(--line)}
+.mode-tabs{display:flex;gap:6px}
+.mode-tab{height:28px;padding:0 11px;border:1px solid #cfddd6;border-radius:16px;background:#f5faf8;color:#36574b;font-size:11.5px;font-weight:650;letter-spacing:.01em;cursor:pointer;transition:background .15s,color .15s,border-color .15s}
+.mode-tab.active{background:var(--brand);border-color:var(--brand);color:#fff;box-shadow:0 2px 8px rgba(11,107,92,.25)}
+.shot-hint{font-size:10.5px;color:var(--muted);white-space:nowrap;font-family:var(--mono)}
+/* paper area */
+.paper{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;scroll-behavior:smooth;padding:13px 14px 92px;scrollbar-width:none;display:flex;flex-direction:column}
+.paper::-webkit-scrollbar{display:none}
+.scene{display:none}
+.scene.active{display:flex;flex-direction:column;flex:1;min-height:0}
+.page-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 2px 10px;font-size:10.8px;line-height:1.3;color:var(--muted)}
+.page-head b{color:var(--brand);font-weight:700}
+.page-head span:last-child{text-align:right;opacity:.85}
+.multi-page{display:none}
+.multi-page.active{display:flex;flex-direction:column;flex:1;min-height:0;animation:pageIn .2s ease-out both}
+@keyframes pageIn{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+.question{background:var(--surface);border:1px solid #dfe8e3;border-radius:16px;padding:14px 14px 13px;box-shadow:0 2px 14px rgba(11,48,38,.055)}
+.multi-page .question + .question{margin-top:8px}
+.question.fill{display:flex;flex-direction:column;flex:1;min-height:0}
+.question.fill .work-area{display:flex;flex-direction:column;flex:1;min-height:72px}
+.question.fill .work{flex:1;min-height:72px;overflow:auto}
+.question.compact{padding:11px 12px 10px}
+.question.compact .q-meta{margin-bottom:7px}
+.question.compact .q-title{font-size:14.5px;margin-bottom:6px}
+.question.compact .q-prompt{font-size:12.9px;line-height:1.6}
+.question.compact .options{gap:4px;margin-top:7px}
+.question.compact .option{min-height:32px;padding:5px 8px;font-size:12px}
+.question.compact .option .letter{width:19px;height:19px;font-size:9.5px}
+.question.compact .answer p{font-size:11.8px;line-height:1.58}
+.reading-card{background:var(--surface);border:1px solid #dfe8e3;border-radius:16px;padding:14px 15px 11px;box-shadow:0 2px 14px rgba(11,48,38,.055);display:flex;flex-direction:column;flex:1;min-height:0}
+.reading-kicker{font-family:var(--mono);font-size:9.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--accent)}
+.reading-title{font-family:"Georgia","Times New Roman",serif;font-size:21px;line-height:1.2;font-weight:700;color:#101c16;margin:5px 0 2px;letter-spacing:-.015em}
+.reading-sub{font-family:"Georgia","Times New Roman",serif;font-size:10.5px;line-height:1.4;color:var(--muted);margin-bottom:7px}
+.passage-body{font-family:"Georgia","Times New Roman",serif;font-size:13.2px;line-height:1.7;color:#203029;flex:1;min-height:0;overflow:auto}
+.passage-body p{margin:0 0 9px}
+.passage-body p:last-child{margin-bottom:0}
+.reading-cont{margin-top:auto;padding-top:8px;border-top:1px solid var(--line-soft);display:flex;justify-content:space-between;gap:10px;font-family:var(--mono);font-size:9.5px;color:var(--muted);letter-spacing:.02em}
+.reading-cont b{color:var(--brand);font-weight:650}
+body.show-answers .question.fill{flex:none}
+body.show-answers .question.fill .work-area{flex:none}
+body.show-answers .question.fill .work{flex:none;min-height:96px}
+.q-meta{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-bottom:8px}
+.q-no{width:23px;height:23px;border-radius:50%;background:var(--brand);color:#fff;font-weight:750;font-size:11.5px;display:grid;place-items:center;line-height:1}
+.q-type{font-size:10.5px;font-weight:650;color:var(--brand);background:var(--brand-soft);padding:3px 7px;border-radius:5px}
+.q-diff{font-size:10px;letter-spacing:1.5px;color:var(--gold);white-space:nowrap}
+.q-score{margin-left:auto;font-size:10.5px;color:var(--muted);font-family:var(--mono);white-space:nowrap}
+.q-title{font-size:15.5px;line-height:1.38;font-weight:760;letter-spacing:-.01em;margin:0 0 8px}
+.q-prompt{font-size:13.5px;line-height:1.72;color:var(--body);margin:0}
+.subs{margin:8px 0 0;padding-left:18px;font-size:13.5px;line-height:1.72;color:var(--body)}
+.subs li{margin:2px 0}
+.math{font-family:var(--math);font-size:1.05em;letter-spacing:.005em;white-space:nowrap}
+.math sub,.math sup{font-size:.7em;line-height:0}
+.q-note{font-size:11.5px;line-height:1.5;color:var(--muted);margin:7px 0 0}
+/* options */
+.options{display:flex;flex-direction:column;gap:6px;margin-top:10px}
+.option{display:flex;align-items:center;gap:9px;text-align:left;width:100%;min-height:38px;background:#f8fbf9;border:1px solid #e0e9e4;border-radius:9px;padding:7px 10px;font-size:13px;line-height:1.4;color:var(--body);cursor:pointer;transition:border-color .15s,background .15s}
+.option .letter{width:21px;height:21px;border-radius:50%;border:1px solid #b9cbc2;display:grid;place-items:center;font-family:var(--mono);font-size:10px;font-weight:700;color:#4c6d60;flex:none}
+.option.selected{border-color:var(--brand);background:#eaf5f0;box-shadow:inset 0 0 0 1px var(--brand)}
+.option.selected .letter{background:var(--brand);border-color:var(--brand);color:#fff}
+body.show-answers .option.correct{border-color:#2f9e67;background:#eaf7ef;box-shadow:inset 0 0 0 1px #2f9e67}
+body.show-answers .option.correct .letter{background:#2f9e67;border-color:#2f9e67;color:#fff}
+/* answer */
+.answer{display:none;margin-top:11px;padding:10px 11px 11px;border-radius:11px;background:var(--accent-soft);border:1px solid #f1d4c1;border-left:4px solid var(--accent);animation:answerIn .18s ease-out both}
+body.show-answers .answer{display:block}
+@keyframes answerIn{from{opacity:0;transform:translateY(3px)}to{opacity:1;transform:none}}
+.answer-head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:4px;color:#a54526;font-size:10.5px;font-weight:750;letter-spacing:.04em}
+.answer-head span:last-child{font-family:var(--mono);font-size:9.5px;font-weight:500;letter-spacing:0;color:#a0715d}
+.answer p{font-size:12.3px;line-height:1.62;color:#44352d;margin:4px 0 0}
+.answer p b{color:#8d3820;font-weight:750}
+.akey{font-family:var(--mono);font-size:.94em;font-weight:700;color:#9e3d1e;background:#fff0e6;padding:1px 4px;border-radius:4px;white-space:nowrap}
+.work-area{margin-top:12px}
+.work-label{display:flex;justify-content:space-between;align-items:center;font-size:10px;color:var(--muted);margin-bottom:5px}
+.work-label span:last-child{font-family:var(--mono);opacity:.8}
+.work{min-height:58px;border:1px dashed #c9d8d0;border-radius:9px;background:#fbfdfc;padding:8px 10px;font-size:12.5px;line-height:1.7;color:#1f3a30;outline:none}
+.work:empty::before{content:attr(data-placeholder);color:#a3afa8}
+/* footer */
+.nav{display:none;flex:none;align-items:center;justify-content:center;gap:11px;padding:8px 16px calc(8px + env(safe-area-inset-bottom));background:#fff;border-top:1px solid var(--line)}
+.app[data-mode="multi"] .nav{display:flex}
+.nav button{height:34px;min-width:78px;padding:0 15px;border:1px solid #d2dfd8;border-radius:18px;background:#f5faf8;color:#315347;font-size:11.5px;font-weight:650;cursor:pointer}
+.nav button:disabled{opacity:.35;cursor:default}
+.nav .indicator{font-family:var(--mono);font-size:11px;color:var(--muted);min-width:76px;text-align:center;font-variant-numeric:tabular-nums}
+/* eye */
+.eye{position:fixed;z-index:80;right:max(16px,calc((100vw - 480px)/2 + 16px));bottom:calc(70px + env(safe-area-inset-bottom));width:54px;height:54px;border:0;border-radius:50%;background:var(--brand);color:#fff;box-shadow:0 9px 26px rgba(8,57,47,.36);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;cursor:pointer;transition:background .15s,transform .15s,box-shadow .15s}
+.eye:active{transform:scale(.94)}
+.eye svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;display:block}
+.eye .eye-off{display:none}
+.eye.eye-hidden{display:none}
+.eye .eye-label{font-size:9.5px;line-height:1;font-weight:700;letter-spacing:.1em;padding-left:.1em}
+body[data-mode="single"] .eye{bottom:calc(18px + env(safe-area-inset-bottom))}
+body.show-answers .eye{background:var(--accent);box-shadow:0 9px 26px rgba(132,47,19,.34)}
+body.show-answers .eye .eye-open{display:none}
+body.show-answers .eye .eye-off{display:block}
+body[data-mode="single"] .app .paper{padding-bottom:92px}
+.app[data-mode="single"] .page-head span:last-child{opacity:.85}
+@media (max-width:380px){
+  .brand{font-size:17.5px}
+  .brand small{font-size:9.5px}
+  .candidate{font-size:9.8px}
+  .paper{padding-left:11px;padding-right:11px}
+  .question{padding:12px 12px 11px}
+  .q-title{font-size:14.5px}
+  .q-prompt,.subs{font-size:13px}
+  .answer p{font-size:11.8px}
+  .mode-tab{font-size:10.8px;padding:0 9px}
+  .shot-hint{font-size:9.6px}
+}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+</style>
+</head>
+<body data-mode="single">
+<div class="app" data-mode="single" id="app">
+  <header class="topbar">
+    <div class="top-row">
+      <div class="logo" aria-hidden="true">学</div>
+      <div class="brand">学习通<small>在线考试</small></div>
+      <span class="sim">模拟</span>
+      <div class="timer" aria-label="剩余时间"><i></i><span id="timer">44:58</span></div>
+    </div>
+    <div class="candidate"><span>考生：张同学</span><span>科目：高等数学与综合能力</span></div>
+  </header>
+
+  <div class="mode-bar">
+    <div class="mode-tabs" role="tablist" aria-label="演示场景">
+      <button class="mode-tab active" type="button" data-mode="single" role="tab" aria-selected="true">单图示例</button>
+      <button class="mode-tab" type="button" data-mode="multi" role="tab" aria-selected="false">多图示例</button>
+    </div>
+    <span class="shot-hint" id="shotHint">1 张截图</span>
+  </div>
+
+  <main class="paper" id="paper">
+    <!-- 单图场景 -->
+    <section class="scene active" data-scene="single">
+      <div class="page-head"><span><b>单图示例</b> · 1 张截图</span><span>停留本题，按一次侧键</span></div>
+      <article class="question fill">
+        <div class="q-meta"><span class="q-no">1</span><span class="q-type">解答题</span><span class="q-diff" aria-label="难度三颗星">★★★☆☆</span><span class="q-score">12 分</span></div>
+        <h2 class="q-title">导数、单调性与定积分</h2>
+        <p class="q-prompt">设 <span class="math">f(x)=x e<sup>−x</sup></span>。</p>
+        <ol class="subs">
+          <li>求 <span class="math">f′(x)</span>，并求 <span class="math">f(x)</span> 的单调区间与极值；</li>
+          <li>求 <span class="math">∫<sub>0</sub><sup>1</sup> f(x) dx</span>。</li>
+        </ol>
+        <div class="answer">
+          <div class="answer-head"><span>参考答案</span><span>两问 · 12 分</span></div>
+          <p><b>（1）</b> <span class="akey">f′(x)=(1−x)e<sup>−x</sup></span>。当 <span class="math">x&lt;1</span> 时 <span class="math">f′&gt;0</span>，当 <span class="math">x&gt;1</span> 时 <span class="math">f′&lt;0</span>；所以 <span class="math">f</span> 在 <span class="math">(−∞,1)</span> 上单调递增，在 <span class="math">(1,+∞)</span> 上单调递减，极大值 <span class="math">f(1)=1/e</span>（无极小值）。</p>
+          <p><b>（2）</b> <span class="akey">1−2/e</span>。因为 <span class="math">∫xe<sup>−x</sup>dx=−(x+1)e<sup>−x</sup>+C</span>，所以 <span class="math">∫<sub>0</sub><sup>1</sup>xe<sup>−x</sup>dx=[−(x+1)e<sup>−x</sup>]<sub>0</sub><sup>1</sup>=1−2/e</span>。</p>
+        </div>
+        <div class="work-area">
+          <div class="work-label"><span>作答区</span><span>可选</span></div>
+          <div class="work" contenteditable="true" role="textbox" aria-label="作答区" data-placeholder="写出关键步骤…" spellcheck="false"></div>
+        </div>
+      </article>
+    </section>
+
+    <!-- 多图场景：英语阅读，文章跨 4 屏 + 题目跨 4 屏，共 8 张 -->
+    <section class="scene" data-scene="multi">
+      <div class="multi-page active" data-page="0">
+        <div class="page-head"><span><b>多图示例</b> · 第 1 / 8 张</span><span>Reading Passage · 1 / 4</span></div>
+        <article class="reading-card">
+          <div class="reading-kicker">READING PASSAGE · PASSAGE ONE</div>
+          <h2 class="reading-title">The Uses of Forgetting</h2>
+          <div class="reading-sub">Questions 21 to 27 are based on the following passage.</div>
+          <div class="passage-body">
+            <p>Imagine a mind that retained every detail of every day: the exact temperature of a room, the colour of a stranger’s coat, the position of every word on a page. Such a mind would not be an ideal intellect. It would be a poor editor. It would struggle to see which facts mattered, to abstract a rule from a hundred cases, or to revise a first impression in the light of new evidence. For much of the twentieth century, however, memory research treated forgetting as the failure to be explained. The ideal was a perfect record. Recent work reverses the question: if memory is so important, why do we forget so much? The answer is that forgetting is not simply a defect in the machinery of retention. It is part of what makes retention useful.</p>
+          </div>
+          <div class="reading-cont"><span>Passage One · <b>1 / 4</b></span><span>Passage continues →</span></div>
+        </article>
+      </div>
+
+      <div class="multi-page" data-page="1">
+        <div class="page-head"><span><b>多图示例</b> · 第 2 / 8 张</span><span>Reading Passage · 2 / 4</span></div>
+        <article class="reading-card">
+          <div class="reading-kicker">PASSAGE ONE · CONTINUED</div>
+          <div class="passage-body">
+            <p>The brain does not preserve experience like a photograph. It reconstructs it, and in doing so it discards. Researchers describe this as adaptive forgetting: a set of processes that weaken or remove traces which are unlikely to be needed, or which have become misleading. The metaphor of pruning is apt. A gardener cuts back growth so that the plant can invest in what remains. Similarly, a memory system that kept every trace would suffer from interference: old associations would compete with new ones, and the past would crowd out the present.</p>
+            <p>Forgetting reduces that competition. It also allows generalisation. A child who remembered every dog she had seen, but formed no concept of “dog”, would have learned very little. The particular detail is useful only when it can be subordinated to a pattern that travels beyond it.</p>
+          </div>
+          <div class="reading-cont"><span>Passage One · <b>2 / 4</b></span><span>Passage continues →</span></div>
+        </article>
+      </div>
+
+      <div class="multi-page" data-page="2">
+        <div class="page-head"><span><b>多图示例</b> · 第 3 / 8 张</span><span>Reading Passage · 3 / 4</span></div>
+        <article class="reading-card">
+          <div class="reading-kicker">PASSAGE ONE · CONTINUED</div>
+          <div class="passage-body">
+            <p>The educational implications are uncomfortable. If forgetting is part of learning, then smooth, error-free study may be less effective than it appears. Retrieval practice—the effort to recall something after it has begun to fade—produces durable learning precisely because it works against forgetting. Spacing has the same logic. The experience of fluency, by contrast, can be a trap: material that feels easy to remember may be forgotten quickly. The point is not that forgetting should be maximised. Too much loss is simply loss.</p>
+            <p>Rather, the useful lesson is that difficulty, delay and selective loss are not obstacles to memory but part of its architecture. A learner who understands this can stop mistaking the feeling of ease for the fact of understanding.</p>
+          </div>
+          <div class="reading-cont"><span>Passage One · <b>3 / 4</b></span><span>Passage continues →</span></div>
+        </article>
+      </div>
+
+      <div class="multi-page" data-page="3">
+        <div class="page-head"><span><b>多图示例</b> · 第 4 / 8 张</span><span>Reading Passage · 4 / 4</span></div>
+        <article class="reading-card">
+          <div class="reading-kicker">PASSAGE ONE · CONTINUED</div>
+          <div class="passage-body">
+            <p>Digital culture complicates the picture. Search engines, cameras and archives promise recall without effort; what is stored can always be found. Yet a society that cannot let go may find it harder to forgive, revise or create. It may confuse the availability of information with the possession of knowledge, and the persistence of a record with the authority of a judgement. The problem is not that archives remember; it is that they encourage us to forget how to forget.</p>
+            <p>The remedy is not to abandon retrieval or to treat all forgetting as benign. Some forgetting is dangerous: witnesses forget, credentials fade, and histories are erased by those who wish to rewrite them. The task is to distinguish the forgetting that protects attention and permits change from the forgetting that defeats memory and justice. Forgetting, in that sense, is less a failure than a form of intelligence—one whose value depends on what it chooses to release.</p>
+          </div>
+          <div class="reading-cont"><span>Passage One · <b>4 / 4</b></span><span>End of Passage One</span></div>
+        </article>
+      </div>
+
+      <div class="multi-page" data-page="4">
+        <div class="page-head"><span><b>多图示例</b> · 第 5 / 8 张</span><span>Questions 21–22</span></div>
+        <article class="question compact">
+          <div class="q-meta"><span class="q-no">21</span><span class="q-type">阅读理解</span><span class="q-diff" aria-label="难度四颗星">★★★★☆</span><span class="q-score">2 分</span></div>
+          <p class="q-prompt">According to the author, why would a mind that remembered every detail be “a poor editor”?</p>
+          <div class="options" data-single="true" data-correct="B" role="group" aria-label="第 21 题选项">
+            <button class="option" type="button" data-choice="A"><span class="letter">A</span>It would have too few memories to compare.</button>
+            <button class="option" type="button" data-choice="B"><span class="letter">B</span>It would be unable to select what matters and abstract from experience.</button>
+            <button class="option" type="button" data-choice="C"><span class="letter">C</span>It would lose the ability to recognise familiar faces.</button>
+            <button class="option" type="button" data-choice="D"><span class="letter">D</span>It would store information in the wrong part of the brain.</button>
+          </div>
+          <div class="answer">
+            <div class="answer-head"><span>参考答案</span><span>Q21 · 2 分</span></div>
+            <p><span class="akey">B</span>。第一段指出：如果每件事都记得清清楚楚，人就会难以判断什么重要、从经验中抽象规则，也无法根据新证据修正第一印象；作者称之为 “a poor editor”。</p>
+          </div>
+        </article>
+        <article class="question compact">
+          <div class="q-meta"><span class="q-no">22</span><span class="q-type">阅读理解</span><span class="q-diff" aria-label="难度四颗星">★★★★☆</span><span class="q-score">2 分</span></div>
+          <p class="q-prompt">The word “pruning” in paragraph 3 is used to emphasise that forgetting is</p>
+          <div class="options" data-single="true" data-correct="B" role="group" aria-label="第 22 题选项">
+            <button class="option" type="button" data-choice="A"><span class="letter">A</span>a harmful loss of memory.</button>
+            <button class="option" type="button" data-choice="B"><span class="letter">B</span>an active process of cutting back.</button>
+            <button class="option" type="button" data-choice="C"><span class="letter">C</span>a way of copying memories.</button>
+            <button class="option" type="button" data-choice="D"><span class="letter">D</span>a sign of mental illness.</button>
+          </div>
+          <div class="answer">
+            <div class="answer-head"><span>参考答案</span><span>Q22 · 2 分</span></div>
+            <p><span class="akey">B</span>。pruning 原意是修剪；文中把它类比为遗忘会主动削减不再需要或已经误导的痕迹，以便让记忆系统投资于更有用的部分。</p>
+          </div>
+        </article>
+      </div>
+
+      <div class="multi-page" data-page="5">
+        <div class="page-head"><span><b>多图示例</b> · 第 6 / 8 张</span><span>Questions 23–24</span></div>
+        <article class="question compact">
+          <div class="q-meta"><span class="q-no">23</span><span class="q-type">阅读理解</span><span class="q-diff" aria-label="难度四颗星">★★★★☆</span><span class="q-score">2 分</span></div>
+          <p class="q-prompt">Why does the author mention a child who remembers every dog but forms no concept of “dog”?</p>
+          <div class="options" data-single="true" data-correct="A" role="group" aria-label="第 23 题选项">
+            <button class="option" type="button" data-choice="A"><span class="letter">A</span>To show that concepts depend on some loss of particular detail.</button>
+            <button class="option" type="button" data-choice="B"><span class="letter">B</span>To criticise the way children are taught to read.</button>
+            <button class="option" type="button" data-choice="C"><span class="letter">C</span>To prove that animals remember less than humans.</button>
+            <button class="option" type="button" data-choice="D"><span class="letter">D</span>To suggest that memory is unnecessary for language.</button>
+          </div>
+          <div class="answer">
+            <div class="answer-head"><span>参考答案</span><span>Q23 · 2 分</span></div>
+            <p><span class="akey">A</span>。第二段末尾用“孩子记得每一只狗，却没有形成狗的概念”说明：概念形成需要舍弃部分具体细节，把细节归入可迁移的模式。</p>
+          </div>
+        </article>
+        <article class="question compact">
+          <div class="q-meta"><span class="q-no">24</span><span class="q-type">阅读理解</span><span class="q-diff" aria-label="难度四颗星">★★★★☆</span><span class="q-score">2 分</span></div>
+          <p class="q-prompt">What does the author imply about “fluency” in learning?</p>
+          <div class="options" data-single="true" data-correct="B" role="group" aria-label="第 24 题选项">
+            <button class="option" type="button" data-choice="A"><span class="letter">A</span>It is a reliable sign of durable memory.</button>
+            <button class="option" type="button" data-choice="B"><span class="letter">B</span>It can mislead learners into overestimating their understanding.</button>
+            <button class="option" type="button" data-choice="C"><span class="letter">C</span>It should be maximised at the expense of difficulty.</button>
+            <button class="option" type="button" data-choice="D"><span class="letter">D</span>It is the direct result of cramming.</button>
+          </div>
+          <div class="answer">
+            <div class="answer-head"><span>参考答案</span><span>Q24 · 2 分</span></div>
+            <p><span class="akey">B</span>。第三段指出 fluency 可能是一个 trap：感觉容易记住的材料也许很快会被忘掉，因此会让学习者把“感觉容易”误当成“已经理解”。</p>
+          </div>
+        </article>
+      </div>
+
+      <div class="multi-page" data-page="6">
+        <div class="page-head"><span><b>多图示例</b> · 第 7 / 8 张</span><span>Questions 25–26</span></div>
+        <article class="question compact">
+          <div class="q-meta"><span class="q-no">25</span><span class="q-type">阅读理解</span><span class="q-diff" aria-label="难度四颗星">★★★★☆</span><span class="q-score">2 分</span></div>
+          <p class="q-prompt">What is the author’s attitude toward digital archives that promise perfect recall?</p>
+          <div class="options" data-single="true" data-correct="B" role="group" aria-label="第 25 题选项">
+            <button class="option" type="button" data-choice="A"><span class="letter">A</span>Uncritical enthusiasm.</button>
+            <button class="option" type="button" data-choice="B"><span class="letter">B</span>Cautious concern about how they change habits of remembering.</button>
+            <button class="option" type="button" data-choice="C"><span class="letter">C</span>Complete hostility to all recorded information.</button>
+            <button class="option" type="button" data-choice="D"><span class="letter">D</span>Indifference to their social effects.</button>
+          </div>
+          <div class="answer">
+            <div class="answer-head"><span>参考答案</span><span>Q25 · 2 分</span></div>
+            <p><span class="akey">B</span>。第四段既承认档案能保存记录，也警告“cannot let go”的社会可能更难宽恕、修正和创造；作者还明确说问题不在“档案记得”，而在它们改变了我们遗忘的方式。因此是审慎担忧，而非全盘否定。</p>
+          </div>
+        </article>
+        <article class="question compact">
+          <div class="q-meta"><span class="q-no">26</span><span class="q-type">阅读理解</span><span class="q-diff" aria-label="难度四颗星">★★★★☆</span><span class="q-score">2 分</span></div>
+          <p class="q-prompt">Which of the following would the author most likely agree with?</p>
+          <div class="options" data-single="true" data-correct="C" role="group" aria-label="第 26 题选项">
+            <button class="option" type="button" data-choice="A"><span class="letter">A</span>A society that preserves every record will be more just.</button>
+            <button class="option" type="button" data-choice="B"><span class="letter">B</span>Forgetting should always be encouraged.</button>
+            <button class="option" type="button" data-choice="C"><span class="letter">C</span>Some forgetting is necessary for revision, creativity and forgiveness.</button>
+            <button class="option" type="button" data-choice="D"><span class="letter">D</span>Digital archives should be destroyed.</button>
+          </div>
+          <div class="answer">
+            <div class="answer-head"><span>参考答案</span><span>Q26 · 2 分</span></div>
+            <p><span class="akey">C</span>。第四段指出，一个不能放下的社会可能更难宽恕、修正或创造；作者主张区分有益的遗忘和有害的遗忘，而不是全盘肯定或全盘否定。</p>
+          </div>
+        </article>
+      </div>
+
+      <div class="multi-page" data-page="7">
+        <div class="page-head"><span><b>多图示例</b> · 第 8 / 8 张</span><span>Question 27 · 简答</span></div>
+        <article class="question compact fill">
+          <div class="q-meta"><span class="q-no">27</span><span class="q-type">简答题</span><span class="q-diff" aria-label="难度五颗星">★★★★★</span><span class="q-score">2 分</span></div>
+          <p class="q-prompt">In your own words, explain the author’s claim that forgetting is “less a failure than a form of intelligence.”</p>
+          <div class="answer">
+            <div class="answer-head"><span>参考答案</span><span>Q27 · 2 分 · 英文作答</span></div>
+            <p><b>Reference answer:</b> Forgetting is not merely a breakdown of storage. It selects and updates what matters, reduces interference, and helps us abstract concepts and revise our judgements. Its value lies in what it chooses to release.</p>
+            <p><b>中文要点：</b>遗忘不是记忆系统的简单故障，而是主动筛选、更新信息的过程；它减少干扰，帮助概括与修正判断，所以更像一种“选择释放什么”的智能。</p>
+          </div>
+          <div class="work-area"><div class="work-label"><span>作答区</span><span>2 分</span></div><div class="work" contenteditable="true" role="textbox" aria-label="作答区" data-placeholder="Write your answer in English…" spellcheck="false"></div></div>
+        </article>
+      </div>
+    </section>
+
+  </main>
+
+  <footer class="nav" aria-label="翻页">
+    <button type="button" id="prevBtn">上一张</button>
+    <span class="indicator" id="pageIndicator">第 1 / 8 张</span>
+    <button type="button" id="nextBtn">下一张</button>
+  </footer>
+</div>
+
+<button class="eye" id="eyeBtn" type="button" aria-pressed="false" aria-label="显示答案" title="显示答案">
+  <svg class="eye-open" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12s3.4-5.8 9.5-5.8S21.5 12 21.5 12s-3.4 5.8-9.5 5.8S2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="2.8"/></svg>
+  <svg class="eye-off" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3l18 18"/><path d="M10.6 6.2A11.5 11.5 0 0 1 12 6.2c6.1 0 9.5 5.8 9.5 5.8a17.7 17.7 0 0 1-3.1 3.7"/><path d="M6.4 6.8A16.3 16.3 0 0 0 2.5 12s3.4 5.8 9.5 5.8c1.5 0 2.9-.4 4.1-.9"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>
+  <span class="eye-label">答案</span>
+</button>
+
+<script>
+(() => {
+  'use strict';
+  const app = document.getElementById('app');
+  const paper = document.getElementById('paper');
+  const tabs = [...document.querySelectorAll('.mode-tab')];
+  const singleScene = document.querySelector('[data-scene="single"]');
+  const multiScene = document.querySelector('[data-scene="multi"]');
+  const pages = [...document.querySelectorAll('.multi-page')];
+  const prevBtn = document.getElementById('prevBtn');
+  const nextBtn = document.getElementById('nextBtn');
+  const pageIndicator = document.getElementById('pageIndicator');
+  const shotHint = document.getElementById('shotHint');
+  const eyeBtn = document.getElementById('eyeBtn');
+  const eyeLabel = eyeBtn.querySelector('.eye-label');
+  const timerEl = document.getElementById('timer');
+  const params = new URLSearchParams(location.search);
+
+  let mode = params.get('mode') === 'multi' ? 'multi' : 'single';
+  let page = Math.max(0, Math.min(pages.length - 1, (parseInt(params.get('p') || '1', 10) || 1) - 1));
+
+  function renderMode() {
+    app.dataset.mode = mode;
+    document.body.dataset.mode = mode;
+    tabs.forEach(tab => {
+      const active = tab.dataset.mode === mode;
+      tab.classList.toggle('active', active);
+      tab.setAttribute('aria-selected', active ? 'true' : 'false');
+    });
+    singleScene.classList.toggle('active', mode === 'single');
+    multiScene.classList.toggle('active', mode === 'multi');
+    shotHint.textContent = mode === 'single' ? '1 张截图' : '8 张 · 队列上限';
+    if (mode === 'multi') {
+      pages.forEach((p, i) => p.classList.toggle('active', i === page));
+      pageIndicator.textContent = `第 ${page + 1} / ${pages.length} 张`;
+      prevBtn.disabled = page === 0;
+      nextBtn.disabled = page === pages.length - 1;
+    }
+    // Reading pages have no answers; show the eye only on question pages.
+    eyeBtn.classList.toggle('eye-hidden', mode === 'multi' && page < 4);
+    paper.scrollTop = 0;
+  }
+
+  tabs.forEach(tab => tab.addEventListener('click', () => {
+    mode = tab.dataset.mode;
+    renderMode();
+  }));
+  prevBtn.addEventListener('click', () => { if (mode === 'multi' && page > 0) { page--; renderMode(); } });
+  nextBtn.addEventListener('click', () => { if (mode === 'multi' && page < pages.length - 1) { page++; renderMode(); } });
+
+  // option selection + correct-answer highlighting
+  document.querySelectorAll('.options').forEach(group => {
+    const correct = group.dataset.correct;
+    if (correct) group.querySelector(`[data-choice="${correct}"]`)?.classList.add('correct');
+    group.addEventListener('click', e => {
+      const opt = e.target.closest('.option');
+      if (!opt) return;
+      if (group.dataset.single === 'true') {
+        group.querySelectorAll('.option').forEach(o => o.classList.toggle('selected', o === opt));
+      } else {
+        opt.classList.toggle('selected');
+      }
+    });
+  });
+
+  // eye toggle: answers are display:none until this switch, so they are not in screenshots.
+  function setAnswers(on) {
+    document.body.classList.toggle('show-answers', on);
+    eyeBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    eyeBtn.setAttribute('aria-label', on ? '隐藏答案' : '显示答案');
+    eyeBtn.title = on ? '隐藏答案' : '显示答案';
+    eyeLabel.textContent = on ? '收起' : '答案';
+    if (on) {
+      // If the answer is below the fold, bring it into view inside the paper.
+      requestAnimationFrame(() => {
+        const answer = (mode === 'single' ? singleScene : pages[page]).querySelector('.answer');
+        if (!answer) return;
+        const pr = paper.getBoundingClientRect();
+        const ar = answer.getBoundingClientRect();
+        const footer = document.querySelector('.nav').getBoundingClientRect();
+        const eyeRect = eyeBtn.getBoundingClientRect();
+        const bottomGuard = Math.min(pr.bottom, footer.height > 0 ? footer.top : pr.bottom, eyeRect.top) - 12;
+        if (ar.bottom > bottomGuard) paper.scrollTop += ar.bottom - bottomGuard;
+      });
+    }
+  }
+  eyeBtn.addEventListener('click', () => setAnswers(!document.body.classList.contains('show-answers')));
+  window.addEventListener('keydown', e => {
+    if (e.key === 'e' || e.key === 'E') { setAnswers(!document.body.classList.contains('show-answers')); return; }
+    if (mode === 'multi' && e.key === 'ArrowLeft' && page > 0) { page--; renderMode(); }
+    if (mode === 'multi' && e.key === 'ArrowRight' && page < pages.length - 1) { page++; renderMode(); }
+  });
+
+  // simple exam countdown
+  let remain = 45 * 60;
+  const tick = () => {
+    const m = String(Math.floor(remain / 60)).padStart(2, '0');
+    const s = String(remain % 60).padStart(2, '0');
+    timerEl.textContent = `${m}:${s}`;
+    if (remain > 0) remain--;
+  };
+  tick();
+  setInterval(tick, 1000);
+
+  renderMode();
+})();
+</script>
+</body>
+</html>
