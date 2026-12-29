@@ -16,6 +16,7 @@
 
 ```text
 screenshot-app/     最新 Android 主线（local.sidekeyshot.standard）
+legacy-baseline/    纯 Java 基线版（local.sidekeyshot）
 zygisk-module/      自写 Zygisk 白名单模块（FlagSecure Whitelist）
 presentation/       HTML PPT（3 套版式）和可编辑 PPTX
 demo/               模拟考试页面（单图高数 / 多图英语阅读）
