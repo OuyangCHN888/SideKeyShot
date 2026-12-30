@@ -106,6 +106,10 @@ HTML 文件都是离线单文件，图片、样式和脚本已内嵌。`←` `�
 - AI 解答需要联网请求 DeepSeek，截图会离开本机；API Key 保存在应用私有 SharedPreferences
 - 费用估算仅作参考，最终以 DeepSeek 账单为准
 
+## 更新日志
+
+当前版本为 `1.2`（2026-12-30），完整版本记录见 [CHANGELOG.md](CHANGELOG.md)。
+
 ## License
 
 本项目以 GPL-3.0 发布，详见 [LICENSE](LICENSE)。
