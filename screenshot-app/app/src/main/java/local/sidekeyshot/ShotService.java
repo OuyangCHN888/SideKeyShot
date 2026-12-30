@@ -43,7 +43,10 @@ public final class ShotService extends Service {
     private final java.util.List<byte[]> pending = new java.util.ArrayList<>();
     private OverlayBridge.Panel panel = new OverlayBridge.Panel(OverlayBridge.PANEL_WIDTH, 260, 0, 0);
     private String panelAnswer = "";
+    private volatile String answerText = "";
     private DeepSeekCost.Round roundCost = new DeepSeekCost.Round();
+    private AiSolver.CancelToken activeRequest;
+    private volatile boolean solving;
     private volatile boolean expanded;
     private volatile int solveGeneration;
     private int automaticSolveGeneration = -1;
@@ -67,7 +70,7 @@ public final class ShotService extends Service {
                 if (!running || !overlayVisible) return;
                 switch (action) {
                     case 0: capture(); break;
-                    case 1: if (aiMode()) solvePending(); break;
+                    case 1: if (aiMode()) solveOrCancel(); break;
                     case 2: if (aiMode()) clearPending(); break;
                     case 3: setSingleImageMode(true); break;
                     case 4: setSingleImageMode(false); break;
@@ -127,6 +130,7 @@ public final class ShotService extends Service {
     @Override public void onCreate() {
         super.onCreate();
         settings = getSharedPreferences(PREFS, MODE_PRIVATE);
+        answerText = settings.getString("answer", "");
         worker = Executors.newSingleThreadExecutor();
         instance = this;
         startForeground(NOTIFICATION_ID, notification());
@@ -273,6 +277,10 @@ public final class ShotService extends Service {
         running = false;
         starting = false;
         learning = false;
+        cancelActiveRequest();
+        solveGeneration++;
+        automaticSolveGeneration = -1;
+        persistAnswer();
         main.removeCallbacks(learningTimeout);
         if (keys != null) {
             keys.close();
@@ -444,7 +452,7 @@ public final class ShotService extends Service {
         }
         boolean ai = aiMode();
         if (ai && y >= panel.height - OverlayBridge.PAGE_ROW_HEIGHT) {
-            if (x < panel.width / 2f) {
+            if (!solving && x < panel.width / 2f) {
                 int page = panel.page + (x < panel.width / 4f ? -1 : 1);
                 if (page >= 0 && page < panel.pageCount) refreshPanel(page);
             }
@@ -461,12 +469,19 @@ public final class ShotService extends Service {
         }
         if (y < actionsTop || (ai && y >= actionsTop + OverlayBridge.ACTION_BUTTON_HEIGHT)) return;
         if (!ai || x < panel.width / 3f) capture();
-        else if (x < panel.width * 2f / 3f) solvePending();
+        else if (x < panel.width * 2f / 3f) solveOrCancel();
         else clearPending();
+    }
+
+    /** 悬浮窗只有一个解答按钮：空闲时提交，生成中变成取消。 */
+    void solveOrCancel() {
+        if (solving) cancelSolve();
+        else solvePending();
     }
 
     /** 把累积的截图一次性发给 DeepSeek。 */
     void solvePending() {
+        if (solving || activeRequest != null) return;
         if (singleImageMode() && automaticSolveGeneration == solveGeneration) return;
         if (pending.isEmpty()) {
             status = "先截图，再点解答";
@@ -476,28 +491,96 @@ public final class ShotService extends Service {
         solve(new java.util.ArrayList<>(pending), false);
     }
 
+    void cancelSolve() {
+        if (!solving && activeRequest == null) return;
+        cancelActiveRequest();
+        solveGeneration++;
+        automaticSolveGeneration = -1;
+        persistAnswer();
+        status = "已取消解答";
+        changed();
+    }
+
+    private void persistAnswer() {
+        settings.edit().putString("answer", answerText).apply();
+    }
+
+    private void cancelActiveRequest() {
+        AiSolver.CancelToken request = activeRequest;
+        activeRequest = null;
+        solving = false;
+        if (request != null) request.cancel();
+    }
+
+    private boolean isCurrentSolve(int generation, DeepSeekCost.Round requestRound) {
+        return running && generation == solveGeneration && requestRound == roundCost;
+    }
+
     private void solve(List<byte[]> shots, boolean automatic) {
+        if (solving || activeRequest != null) return;
         final int generation = ++solveGeneration;
         if (automatic) automaticSolveGeneration = generation;
         final DeepSeekCost.Round requestRound = roundCost;
-        status = "AI 解答中…";
+        final boolean thinking = settings.getBoolean(AiSolver.THINKING_SETTING, false);
+        final AiSolver.CancelToken cancellation = new AiSolver.CancelToken();
+        activeRequest = cancellation;
+        solving = true;
+        status = thinking ? "AI 思考中…" : "AI 请求中…";
         changed();
         new Thread(() -> {
-            AiSolver.Result result = AiSolver.solve(this, shots);
+            final java.util.concurrent.atomic.AtomicBoolean contentStarted =
+                    new java.util.concurrent.atomic.AtomicBoolean(false);
+            AiSolver.StreamListener listener = new AiSolver.StreamListener() {
+                @Override public void onThinking() {
+                    main.post(() -> {
+                        if (!isCurrentSolve(generation, requestRound)) return;
+                        if (!"AI 思考中…".equals(status)) {
+                            status = "AI 思考中…";
+                            changed();
+                        }
+                    });
+                }
+
+                @Override public void onContent(String raw) {
+                    boolean first = contentStarted.compareAndSet(false, true);
+                    String formatted = MathText.format(raw);
+                    main.post(() -> {
+                        if (!isCurrentSolve(generation, requestRound)) return;
+                        boolean statusChanged = false;
+                        if (first && !"AI 生成中…".equals(status)) {
+                            status = "AI 生成中…";
+                            statusChanged = true;
+                        }
+                        boolean answerChanged = !formatted.isEmpty() && !formatted.equals(answerText);
+                        if (answerChanged) answerText = formatted;
+                        if (statusChanged) changed();
+                        else if (answerChanged) changed(false);
+                    });
+                }
+            };
+            AiSolver.Result result = AiSolver.solve(this, shots, listener, cancellation);
             String answer = result.answer == null ? null : MathText.format(result.answer);
             main.post(() -> {
                 if (!running || requestRound != roundCost) return;
+                if (generation != solveGeneration) return;
+                if (activeRequest == cancellation) {
+                    activeRequest = null;
+                    solving = false;
+                }
                 requestRound.record(result.cost);
-                if (generation == solveGeneration) {
-                    automaticSolveGeneration = -1;
-                    if (answer == null) {
-                        status = "AI 失败：" + result.error;
-                    } else {
-                        settings.edit().putString("answer", answer).apply();
-                        if (automatic) pending.removeAll(shots);
-                        else pending.clear();
-                        status = "答案已生成";
-                    }
+                automaticSolveGeneration = -1;
+                if (result.cancelled) {
+                    persistAnswer();
+                    status = "已取消解答";
+                } else if (answer == null) {
+                    persistAnswer();
+                    status = "AI 失败：" + result.error;
+                } else {
+                    answerText = answer;
+                    persistAnswer();
+                    // 只移除本次请求包含的截图；流式等待期间新拍的图继续留在队列。
+                    pending.removeAll(shots);
+                    status = "答案已生成";
                 }
                 changed();
             });
@@ -512,9 +595,12 @@ public final class ShotService extends Service {
     }
 
     private void resetRound() {
+        cancelActiveRequest();
         solveGeneration++;
+        automaticSolveGeneration = -1;
         roundCost = new DeepSeekCost.Round();
         pending.clear();
+        answerText = "";
         settings.edit().putString("answer", "").apply();
         OverlayBridge.clearLogs(this);
     }
@@ -538,8 +624,11 @@ public final class ShotService extends Service {
     void setAiMode(boolean ai) {
         settings.edit().putBoolean("ai_mode", ai).apply();
         if (!ai) {
+            cancelActiveRequest();
             solveGeneration++;
+            automaticSolveGeneration = -1;
             pending.clear();
+            answerText = "";
             settings.edit().putString("answer", "").apply();
         }
         changed();
@@ -557,6 +646,8 @@ public final class ShotService extends Service {
     boolean isRunning() { return running; }
     boolean isStarting() { return starting; }
     boolean isLearning() { return learning; }
+    boolean isSolving() { return solving; }
+    String currentAnswer() { return answerText; }
 
     /** 网页端改了计数后调用：立刻刷新悬浮窗与通知。 */
     void refreshCounters() {
@@ -564,19 +655,25 @@ public final class ShotService extends Service {
     }
 
     private void changed() {
+        changed(true);
+    }
+
+    /** 流式正文只刷新面板和已打开的 Activity，避免每段内容都重建通知。 */
+    private void changed(boolean refreshNotification) {
         if (running) refreshPanel(panel.page);
-        refreshNotification();
+        if (refreshNotification) refreshNotification();
         Runnable listener = stateListener;
         if (listener != null) listener.run();
     }
 
     private void refreshPanel(int page) {
         boolean ai = aiMode();
-        String answer = ai ? settings.getString("answer", "") : "";
-        if (!answer.equals(panelAnswer)) page = 0;
+        String answer = ai ? answerText : "";
+        if (solving || !answer.equals(panelAnswer)) page = 0;
         panelAnswer = answer;
         OverlayBridge.Panel updated = OverlayBridge.update(this, settings.getInt("sent", 0),
-                ai ? pending.size() : 0, status, answer, roundCost.label(), ai, singleImageMode(), expanded, page);
+                ai ? pending.size() : 0, status, answer, roundCost.label(), ai, singleImageMode(),
+                solving, expanded, page);
         if (updated != null) panel = updated;
         else if (panel.page != page) panel = new OverlayBridge.Panel(panel.width, panel.height, page, panel.pageCount);
         if (touch != null) touch.setSize(panel.width, panel.height);

@@ -187,15 +187,19 @@ int main(int argc, char** argv) {
     readVisibility(visiblePath);
 
     const auto draw = [&] {
-        const bool resized = layerWidth != panel.width || layerHeight != panel.height;
-        if (resized && !composer.configure(panel.width, panel.height, x, y)) return false;
+        // SurfaceControl 尺寸按“一页容量”固定，流式正文只改变可见高度，
+        // 不再每多一行就销毁/重建图层，避免输出时的闪烁。
+        const int capacityWidth = panel.layerWidth(display.width, compactWidth);
+        const int capacityHeight = panel.layerHeight(display.height, compactHeight);
+        const bool resized = layerWidth != capacityWidth || layerHeight != capacityHeight;
+        if (resized && !composer.configure(capacityWidth, capacityHeight, x, y)) return false;
         ANativeWindow_Buffer buffer{};
         if (!composer.lock(buffer)) return false;
         const bool drawn = panel.draw(buffer);
         if (!composer.post() || !drawn) return false;
         ++renderCount;
-        layerWidth = panel.width;
-        layerHeight = panel.height;
+        layerWidth = capacityWidth;
+        layerHeight = capacityHeight;
         visibilityDirty = visibilityDirty || resized;
         return true;
     };
@@ -208,13 +212,14 @@ int main(int argc, char** argv) {
         const auto temporary = statusPath + ".tmp";
         if (FILE* file = std::fopen(temporary.c_str(), "w")) {
             std::fprintf(file, "{\"pid\":%d,\"renderer\":\"native\",\"x\":%d,\"y\":%d,\"width\":%d,\"height\":%d,"
+                    "\"layer_width\":%d,\"layer_height\":%d,"
                     "\"visible\":%s,\"expanded\":%s,\"page\":%d,\"pages\":%d,\"renders\":%d,"
                     "\"single\":%s,\"pending\":%d,\"keys\":\"%s\","
                     "\"drag_samples\":%zu,\"drag_p50_us\":%lld,\"drag_p95_us\":%lld}\n",
-                    getpid(), x, y, panel.width, panel.height, visible ? "true" : "false",
-                    panel.expanded ? "true" : "false", panel.page, panel.pages, renderCount,
-                    panel.content.single ? "true" : "false", panel.content.pending,
-                    input.keyDevices().c_str(), n, p50, p95);
+                    getpid(), x, y, panel.width, panel.height, layerWidth, layerHeight,
+                    visible ? "true" : "false", panel.expanded ? "true" : "false", panel.page,
+                    panel.pages, renderCount, panel.content.single ? "true" : "false",
+                    panel.content.pending, input.keyDevices().c_str(), n, p50, p95);
             if (std::fclose(file) == 0) std::rename(temporary.c_str(), statusPath.c_str());
         }
         statusDirty = false;
@@ -327,6 +332,8 @@ int main(int argc, char** argv) {
             if (cJSON_IsBool(ai)) next.ai = cJSON_IsTrue(ai);
             const auto* single = cJSON_GetObjectItemCaseSensitive(json.get(), "single");
             if (cJSON_IsBool(single)) next.single = cJSON_IsTrue(single);
+            const auto* solving = cJSON_GetObjectItemCaseSensitive(json.get(), "solving");
+            if (cJSON_IsBool(solving)) next.solving = cJSON_IsTrue(solving);
             dirty = panel.update(std::move(next)) || dirty;
         } else if (command == "stop") stopping = 1;
     };

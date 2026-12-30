@@ -113,6 +113,7 @@ import androidx.compose.ui.unit.sp
 internal data class ScreenData(
     val running: Boolean = false,
     val starting: Boolean = false,
+    val solving: Boolean = false,
     val status: String = "截图服务已停止",
     val rootStatus: String = "待检查",
     val native: Boolean = false,
@@ -138,7 +139,7 @@ internal data class ScreenData(
 internal enum class Editable(val label: String) { ApiKey("DeepSeek API Key"), Model("解答模型"), Prompt("解答提示词") }
 internal enum class Action {
     Root, OverlayPermission, ToggleCapture, Capture, ToggleOverlay, Learn, BindDefault, ClearBinding,
-    ToggleMode, ToggleWebSearch, ToggleThinking, CycleThinkingEffort, Solve, ClearPending, CopyAnswer, ClearCounts, ToggleWeb, RefreshWeb, CopyUrl, DeleteShots,
+    ToggleMode, ToggleWebSearch, ToggleThinking, CycleThinkingEffort, Solve, CancelSolve, ClearPending, CopyAnswer, ClearCounts, ToggleWeb, RefreshWeb, CopyUrl, DeleteShots,
 }
 
 private val Brand = Color(0xFF0B6B5C)
@@ -353,7 +354,7 @@ private fun Capture(data: ScreenData, action: (Action) -> Unit, edit: (Editable)
         exit = shrinkVertically(shrinkTowards = Alignment.Top, animationSpec = tween(MotionExit)) +
             fadeOut(tween(MotionExit)),
     ) {
-        AnswerRound(data, { action(Action.Solve) }, answer, { edit(Editable.ApiKey) }) { confirm(Confirmation.Round) }
+        AnswerRound(data, { action(Action.Solve) }, { action(Action.CancelSolve) }, answer, { edit(Editable.ApiKey) }) { confirm(Confirmation.Round) }
     }
     Section("设备与悬浮窗") {
         Setting(R.drawable.sks_shield, "Root 权限", data.rootStatus,
@@ -551,16 +552,18 @@ private fun StatusCard(data: ScreenData, action: (Action) -> Unit, resetCounts: 
 }
 
 @Composable
-private fun AnswerRound(data: ScreenData, solve: () -> Unit, viewAnswer: () -> Unit,
-                        editApiKey: () -> Unit, clear: () -> Unit) {
-    val solving = data.running && data.status == "AI 解答中…"
+private fun AnswerRound(data: ScreenData, solve: () -> Unit, cancelSolve: () -> Unit,
+                        viewAnswer: () -> Unit, editApiKey: () -> Unit, clear: () -> Unit) {
+    val solving = data.running && data.solving
     val capturing = data.running && data.status == "正在截图"
     val failed = data.running && data.status.startsWith("AI 失败")
     val pending = data.running && data.pending > 0
     val hasAnswer = data.answer.isNotBlank()
     val needsKey = data.running && !data.hasKey
     val title = when {
-        solving -> "AI 正在解答"
+        solving && data.status.startsWith("AI 思考中") -> "AI 正在思考"
+        solving && data.status.startsWith("AI 生成中") -> "AI 正在生成答案"
+        solving -> "正在连接 DeepSeek"
         capturing -> "正在准备截图"
         failed -> "解答失败"
         pending -> "${data.pending} 张截图待解答"
@@ -573,10 +576,11 @@ private fun AnswerRound(data: ScreenData, solve: () -> Unit, viewAnswer: () -> U
         } else {
             data.status.removePrefix("AI 失败").trimStart('：', ':', ' ')
         }
+        solving && data.status.startsWith("AI 生成中") -> "答案会随生成逐段显示，可随时取消。"
         needsKey -> "请先填写 API Key，再提交截图解答。"
         else -> null
     }
-    val viewIsPrimary = !pending && hasAnswer && !needsKey
+    val viewIsPrimary = !solving && !pending && hasAnswer && !needsKey
     val inlineClear = data.running && !pending && !hasAnswer && !needsKey && !capturing && !solving &&
         LocalDensity.current.fontScale < 1.4f
     val clearButton: @Composable () -> Unit = {
@@ -600,7 +604,14 @@ private fun AnswerRound(data: ScreenData, solve: () -> Unit, viewAnswer: () -> U
                 if (inlineClear) clearButton()
             }
             when {
-                solving || capturing -> LinearProgressIndicator(
+                solving -> {
+                    LinearProgressIndicator(
+                        modifier = Modifier.fillMaxWidth().semantics { contentDescription = title },
+                        color = Brand, trackColor = GreenPaper,
+                    )
+                    Control("取消解答", cancelSolve, Modifier.fillMaxWidth(), ButtonStyle.Outline)
+                }
+                capturing -> LinearProgressIndicator(
                     modifier = Modifier.fillMaxWidth().semantics { contentDescription = title },
                     color = Brand, trackColor = GreenPaper,
                 )

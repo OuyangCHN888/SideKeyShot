@@ -32,7 +32,7 @@ flowchart LR
 - Android 输入系统仍会把触摸派发给下层窗口，原生端同时使用 evdev 坐标处理面板。
 - `render.cpp` 在锁定的 RGBA 缓冲区内按像素步长自绘。按键区域、展开与收起、换行、分页和页码由原生端维护。展开态宽为屏宽的 2/3，高为屏高的 4/5。字形来自内嵌的 Noto Sans SC 子集，共 6,763 个汉字以及拉丁字符和符号；主字体缺少的 Unicode 上下标由第二个 Noto Sans 子集补字。两个字体都缺少的字符才显示为方框。
 - `composer.cpp` 使用 `dlopen` 和 `dlsym` 探测私有 C++ 接口，在当前设备验证过的 ABI 上构造和复用一个 `Transaction`。图层 Z 序为 `0x7FFFFFF`，设置可信覆盖层与 `eLayerSkipScreenshot`。实测系统库提供 `setFlags`，使用其 `0x40` 位。 [AOSP LayerState.h](https://android.googlesource.com/platform/frameworks/native/+/76101a278419ed07e1f7e111137f01de062d34f3/libs/gui/include/gui/LayerState.h)
-- APK 通过 stdin/stdout 交换 JSON，并继续负责截屏队列、DeepSeek 请求、MathText 和模式设置。旧 Java 反射后端与内置预览仍使用原来的绘制逻辑。原生初始化或提交失败时由 APK 启用 Java 后端，其透明触摸层需要已有的系统悬浮窗授权。
+- APK 通过 stdin/stdout 交换 JSON，并继续负责截屏队列、DeepSeek SSE 流式请求及取消、MathText 和模式设置。旧 Java 反射后端与内置预览仍使用原来的绘制逻辑。原生初始化或提交失败时由 APK 启用 Java 后端，其透明触摸层需要已有的系统悬浮窗授权。
 - 音量减隐藏，音量加显示。APK 启动时，守护进程保留原有的按需解冻机制。Shell 独立运行时，绘制、翻页、拖动和显隐由守护进程处理。截图、解答、清空按钮输出动作事件，业务需由 APK 处理。
 
 ## 独立启动

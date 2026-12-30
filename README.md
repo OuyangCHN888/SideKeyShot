@@ -34,7 +34,7 @@ docs/screenshots/   实机界面截图
 | 侧键截图 | root `screencap -p`，PNG 写入应用私有目录 |
 | 悬浮窗 | root 守护进程创建 `SurfaceControl` 图层，`setSkipScreenshot` |
 | 原生交互 | `poll + inotify + evdev`，自绘 RGBA，内嵌中文字体 |
-| AI 解答 | DeepSeek 多模态，默认 `deepseek-flash`，App 内可开关 thinking 并切换低/高/最高档 |
+| AI 解答 | DeepSeek 多模态，默认 `deepseek-flash`，SSE 流式显示，App 内可开关 thinking 并切换低/高/最高档 |
 | 答案 UI | 多图队列（≤ 8）、MathText 排版、长答案分页、费用估算 |
 | 网页看图 | 局域网 `:8900`，缩略图 / 多选下载（可选支线） |
 

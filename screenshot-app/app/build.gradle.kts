@@ -14,8 +14,8 @@ android {
         applicationId = "local.sidekeyshot.standard"
         minSdk = 30
         targetSdk = 33
-        versionCode = 2
-        versionName = "1.1"
+        versionCode = 3
+        versionName = "1.2"
     }
 
     buildFeatures { compose = true }
@@ -32,6 +32,7 @@ dependencies {
     implementation("androidx.compose.material3:material3:1.3.2")
     implementation("androidx.compose.ui:ui-tooling-preview:1.7.8")
     debugImplementation("androidx.compose.ui:ui-tooling:1.7.8")
+    testImplementation("junit:junit:4.13.2")
 }
 
 val nativeSource = rootProject.layout.projectDirectory.dir("native")

@@ -13,7 +13,12 @@ import java.util.regex.Pattern;
 final class MathText {
     private static final String[][] SYMBOLS = {
             // 必须排在最前：否则 "\left" 会被 "\le" 截成 "≤ft"
-            {"\\left", ""}, {"\\right", ""},
+            {"\\left.", ""}, {"\\right.", ""}, {"\\left", ""}, {"\\right", ""},
+            {"\\displaystyle", ""}, {"\\textstyle", ""}, {"\\scriptstyle", ""},
+            {"\\scriptscriptstyle", ""}, {"\\limits", ""}, {"\\nolimits", ""},
+            {"\\Biggl", ""}, {"\\Biggr", ""}, {"\\biggl", ""}, {"\\biggr", ""},
+            {"\\Bigl", ""}, {"\\Bigr", ""}, {"\\bigl", ""}, {"\\bigr", ""},
+            {"\\Bigg", ""}, {"\\bigg", ""}, {"\\Big", ""}, {"\\big", ""},
             {"\\lim", "lim"}, {"\\log", "log"}, {"\\ln", "ln"}, {"\\sin", "sin"},
             {"\\cos", "cos"}, {"\\tan", "tan"}, {"\\max", "max"}, {"\\min", "min"},
             {"\\exp", "exp"}, {"\\det", "det"},
@@ -23,6 +28,13 @@ final class MathText {
             {"\\pi", "π"}, {"\\alpha", "α"}, {"\\beta", "β"}, {"\\gamma", "γ"},
             {"\\theta", "θ"}, {"\\lambda", "λ"}, {"\\mu", "μ"}, {"\\sigma", "σ"},
             {"\\varphi", "φ"}, {"\\phi", "φ"}, {"\\omega", "ω"}, {"\\Delta", "Δ"},
+            {"\\implies", "⇒"}, {"\\impliedby", "⇐"}, {"\\iff", "⇔"},
+            {"\\Longleftarrow", "⇐"}, {"\\Longleftrightarrow", "⇔"}, {"\\Longrightarrow", "⇒"},
+            {"\\land", "∧"}, {"\\lor", "∨"}, {"\\wedge", "∧"}, {"\\vee", "∨"},
+            {"\\setminus", "＼"}, {"\\smallsetminus", "＼"}, {"\\varnothing", "∅"},
+            {"\\lbrace", "\uE000"}, {"\\rbrace", "\uE001"},
+            {"\\mathbb", ""}, {"\\leqslant", "≤"}, {"\\geqslant", "≥"},
+            {"\\lt", "<"}, {"\\gt", ">"},
             {"\\angle", "∠"}, {"\\triangle", "△"}, {"\\perp", "⊥"}, {"\\parallel", "∥"},
             {"\\circ", "°"}, {"\\degree", "°"}, {"\\rightarrow", "→"}, {"\\to", "→"},
             {"\\leftarrow", "←"}, {"\\leftrightarrow", "↔"}, {"\\Leftarrow", "⇐"},
@@ -45,10 +57,16 @@ final class MathText {
     private static final String SUB_CHARS = "0123456789+-=()aehijklmnoprstuvx";
     private static final String SUB_TEXT = "₀₁₂₃₄₅₆₇₈₉₊₋₌₍₎ₐₑₕᵢⱼₖₗₘₙₒₚᵣₛₜᵤᵥₓ";
 
+    private static final String GROUP = "\\{([^{}]*(?:\\{[^{}]*\\}[^{}]*)*)\\}";
+    private static final String TOKEN = "([0-9A-Za-z]|\\\\[A-Za-z]+)";
     private static final Pattern FRAC = Pattern.compile(
-            "\\\\[dt]?frac\\s*\\{([^{}]*(?:\\{[^{}]*\\}[^{}]*)*)\\}\\s*\\{([^{}]*(?:\\{[^{}]*\\}[^{}]*)*)\\}");
+            "\\\\[dt]?frac\\s*(?:" + GROUP + "|" + TOKEN + ")\\s*(?:" + GROUP + "|" + TOKEN + ")");
     private static final Pattern SQRT = Pattern.compile(
-            "\\\\sqrt\\s*\\{([^{}]*(?:\\{[^{}]*\\}[^{}]*)*)\\}");
+            "\\\\sqrt\\s*(?:\\[([^\\]]*)\\])?\\s*" + GROUP);
+    private static final Pattern BINOM = Pattern.compile(
+            "\\\\[dt]?binom\\s*" + GROUP + "\\s*" + GROUP);
+    private static final Pattern ACCENT = Pattern.compile(
+            "\\\\(overline|bar|vec|widehat|hat|widetilde|tilde|dot)\\s*" + GROUP);
     private static final Pattern WRAPPER =
             Pattern.compile("\\\\(?:text|mathrm|mathbf|mathit|operatorname|mbox|boxed)\\s*\\{([^{}]*)\\}");
     private static final Pattern SUP_PATTERN = Pattern.compile("\\^(?:\\{([^{}]*)\\}|([0-9A-Za-z+\\-()=]))");
@@ -106,25 +124,30 @@ final class MathText {
         text = replaceEnvironments(text);
         text = BEGIN_END.matcher(text).replaceAll("");
 
-        // 跑两遍，处理 \frac{1}{2^N} 这类嵌套一层的情况
+        // 先展开文本包装，再处理分数/根式/组合数，重复两遍支持一层嵌套。
+        text = replaceAll(WRAPPER, text, "$1");
         text = replaceFractions(text);
         text = replaceFractions(text);
-        text = replaceAll(SQRT, text, "√($1)");
-        text = replaceAll(SQRT, text, "√($1)");
+        text = replaceRoots(text);
+        text = replaceRoots(text);
+        text = replaceBinomials(text);
         text = replaceAll(WRAPPER, text, "$1");
 
         // ^{\circ} 是度数符号，不是上标字母。
         text = text.replace("^{\\circ}", "°").replace("^\\circ", "°");
 
         text = replaceSymbols(text);
+        text = replaceAccents(text);
 
         text = replaceScripts(SUP_PATTERN, SUP_CHARS, SUP_TEXT, text);
         text = replaceScripts(SUB_PATTERN, SUB_CHARS, SUB_TEXT, text);
 
+        // 保留不认识的命令名，避免参数还在、运算符却被静默删掉。
+        text = protectUnknownCommands(text);
+
         // 去掉 TeX 的行内/行间公式定界符，同时保留 \left\{ ... \right\} 这类集合花括号。
         text = text.replace("\\(", "").replace("\\)", "")
                 .replace("\\[", "\n").replace("\\]", "\n");
-        text = COMMAND.matcher(text).replaceAll("");
         text = text.replace("\\", "")
                 .replace("$", "")
                 .replace("{", "")
@@ -132,7 +155,8 @@ final class MathText {
                 .replace("**", "")
                 .replace("`", "")
                 .replace('\uE000', '{')
-                .replace('\uE001', '}');
+                .replace('\uE001', '}')
+                .replace('\uE002', '\\');
 
         // 收一下多余空格，但保留换行
         text = text.replaceAll("[ \\t]{2,}", " ");
@@ -169,6 +193,10 @@ final class MathText {
                 || name.equals("Bmatrix") || name.equals("array")
                 || name.equals("tabular") || name.equals("cases");
         String columnSeparator = name.equals("cases") ? ", " : "  ";
+        if (name.equals("cases")) {
+            // 标准写法 "x, & x>0" 已经在 & 前自带逗号，先去掉，避免生成 "x,, x>0"。
+            body = body.replaceAll(",\\s*&", " &");
+        }
         String rows = environmentRows(body, columnSeparator);
         if (compact) rows = rows.replace("\n", "; ");
         switch (name) {
@@ -214,10 +242,117 @@ final class MathText {
         Matcher matcher = FRAC.matcher(text);
         StringBuffer out = new StringBuffer();
         while (matcher.find()) {
-            String numerator = atom(matcher.group(1).trim());
-            String denominator = atom(matcher.group(2).trim());
+            String numerator = atom(argument(matcher, 1, 2));
+            String denominator = atom(argument(matcher, 3, 4));
             matcher.appendReplacement(out,
                     Matcher.quoteReplacement(numerator + "/" + denominator));
+        }
+        matcher.appendTail(out);
+        return out.toString();
+    }
+
+    private static String argument(Matcher matcher, int group, int fallback) {
+        String value = matcher.group(group);
+        return (value != null ? value : matcher.group(fallback)).trim();
+    }
+
+    /** \sqrt[3]{8} -> ³√(8)，\sqrt{x} -> √(x)。 */
+    private static String replaceRoots(String text) {
+        Matcher matcher = SQRT.matcher(text);
+        StringBuffer out = new StringBuffer();
+        while (matcher.find()) {
+            String index = matcher.group(1) == null ? "" : matcher.group(1).trim();
+            String radicand = matcher.group(2).trim();
+            String replacement = index.isEmpty() ? "√(" + radicand + ")" : rootIndex(index) + "√(" + radicand + ")";
+            matcher.appendReplacement(out, Matcher.quoteReplacement(replacement));
+        }
+        matcher.appendTail(out);
+        return out.toString();
+    }
+
+    private static String rootIndex(String index) {
+        String superscript = mapScript(index, SUP_CHARS, SUP_TEXT);
+        return superscript != null ? superscript : "^(" + index + ")";
+    }
+
+    /** 单行文本里用 C(n, k) 表示组合数，保留两个参数。 */
+    private static String replaceBinomials(String text) {
+        Matcher matcher = BINOM.matcher(text);
+        StringBuffer out = new StringBuffer();
+        while (matcher.find()) {
+            String replacement = "C(" + matcher.group(1).trim() + ", " + matcher.group(2).trim() + ")";
+            matcher.appendReplacement(out, Matcher.quoteReplacement(replacement));
+        }
+        matcher.appendTail(out);
+        return out.toString();
+    }
+
+    /** 上划线、向量、帽符号等以文本方式保留，不依赖缺失的组合字形。 */
+    private static String replaceAccents(String text) {
+        Matcher matcher = ACCENT.matcher(text);
+        StringBuffer out = new StringBuffer();
+        while (matcher.find()) {
+            String command = matcher.group(1);
+            String body = matcher.group(2);
+            String replacement;
+            switch (command) {
+                case "overline":
+                case "bar":
+                    replacement = overline(body);
+                    break;
+                case "vec":
+                    replacement = body + "→";
+                    break;
+                case "widehat":
+                case "hat":
+                    replacement = body + "\u02C6";
+                    break;
+                case "widetilde":
+                case "tilde":
+                    replacement = body + "\u02DC";
+                    break;
+                case "dot":
+                    replacement = body + "\u02D9";
+                    break;
+                default:
+                    replacement = body;
+                    break;
+            }
+            matcher.appendReplacement(out, Matcher.quoteReplacement(replacement));
+        }
+        matcher.appendTail(out);
+        return out.toString();
+    }
+
+    private static String overline(String body) {
+        StringBuilder out = new StringBuilder(body.length() * 2);
+        for (int i = 0; i < body.length(); i++) {
+            char character = body.charAt(i);
+            if (character == '\\') {
+                // 不把组合上划线插进未知命令名字里。
+                out.append(character);
+                int next = i + 1;
+                while (next < body.length() && Character.isLetter(body.charAt(next))) {
+                    out.append(body.charAt(next));
+                    next++;
+                }
+                i = next - 1;
+                continue;
+            }
+            out.append(character);
+            if (Character.isLetterOrDigit(character)) out.append('\u0304');
+        }
+        return out.toString();
+    }
+
+    private static String protectUnknownCommands(String text) {
+        Matcher matcher = COMMAND.matcher(text);
+        StringBuffer out = new StringBuffer();
+        while (matcher.find()) {
+            String name = matcher.group().substring(1);
+            boolean braces = matcher.end() < text.length() && text.charAt(matcher.end()) == '{';
+            String replacement = "\uE002" + name + (braces ? " " : "");
+            matcher.appendReplacement(out, Matcher.quoteReplacement(replacement));
         }
         matcher.appendTail(out);
         return out.toString();
@@ -240,22 +375,23 @@ final class MathText {
         StringBuffer out = new StringBuffer();
         while (matcher.find()) {
             String body = matcher.group(1) != null ? matcher.group(1) : matcher.group(2);
-            StringBuilder converted = new StringBuilder();
-            boolean ok = true;
-            for (int i = 0; i < body.length(); i++) {
-                int mapped = source.indexOf(body.charAt(i));
-                if (mapped < 0) {
-                    ok = false;
-                    break;
-                }
-                converted.append(target.charAt(mapped));
-            }
-            String replacement = ok ? converted.toString()
-                    : (pattern == SUP_PATTERN ? "^(" : "_(") + body + ")";
+            String converted = mapScript(body, source, target);
+            String replacement = converted != null
+                    ? converted : (pattern == SUP_PATTERN ? "^(" : "_(") + body + ")";
             matcher.appendReplacement(out, Matcher.quoteReplacement(replacement));
         }
         matcher.appendTail(out);
         return out.toString();
+    }
+
+    private static String mapScript(String body, String source, String target) {
+        StringBuilder converted = new StringBuilder(body.length());
+        for (int i = 0; i < body.length(); i++) {
+            int mapped = source.indexOf(body.charAt(i));
+            if (mapped < 0) return null;
+            converted.append(target.charAt(mapped));
+        }
+        return converted.toString();
     }
 }
 

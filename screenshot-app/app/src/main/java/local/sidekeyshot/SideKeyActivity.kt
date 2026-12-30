@@ -59,6 +59,7 @@ class SideKeyActivity : ComponentActivity() {
         data = ScreenData(
             running = service?.isRunning() ?: false,
             starting = service?.isStarting() ?: false,
+            solving = service?.isSolving() ?: false,
             status = service?.status() ?: "截图服务已停止",
             rootStatus = if (service?.isRunning() == true) "已授权" else rootStatus,
             native = OverlayBridge.usingNative(),
@@ -76,8 +77,8 @@ class SideKeyActivity : ComponentActivity() {
             thinking = prefs.getBoolean(AiSolver.THINKING_SETTING, false),
             thinkingEffort = AiSolver.normalizeThinkingEffort(
                 prefs.getString(AiSolver.THINKING_EFFORT_SETTING, AiSolver.THINKING_HIGH).orEmpty()),
-            // ShotService 已经完成排版，这里再跑一次会把集合花括号等字面量误删。
-            answer = prefs.getString("answer", "").orEmpty(),
+            // ShotService 已经完成排版；流式阶段优先读取服务中的实时文本。
+            answer = service?.currentAnswer() ?: prefs.getString("answer", "").orEmpty(),
             webRunning = web != null,
             addresses = addresses,
             overlayPermission = Settings.canDrawOverlays(this),
@@ -135,6 +136,7 @@ class SideKeyActivity : ComponentActivity() {
                 .putString(AiSolver.THINKING_EFFORT_SETTING,
                     AiSolver.nextThinkingEffort(data.thinkingEffort)).apply()
             Action.Solve -> service?.solvePending()
+            Action.CancelSolve -> service?.cancelSolve()
             Action.ClearPending -> service?.clearPending()
             Action.CopyAnswer -> copy("答案", data.answer)
             Action.ClearCounts -> if (service != null) service.clearCounts()

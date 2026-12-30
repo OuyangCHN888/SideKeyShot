@@ -77,9 +77,12 @@ private:
 
 bool Panel::update(Content next) {
     const bool newAnswer = content.answer != next.answer || content.ai != next.ai;
-    if (!newAnswer && content.status == next.status && content.pending == next.pending &&
-        content.sent == next.sent && content.cost == next.cost && content.single == next.single) return false;
-    if (newAnswer) page = 0;
+    const bool startedSolving = !content.solving && next.solving;
+    if (!newAnswer && !startedSolving && content.status == next.status &&
+        content.pending == next.pending && content.sent == next.sent &&
+        content.cost == next.cost && content.single == next.single &&
+        content.solving == next.solving) return false;
+    if (newAnswer || startedSolving) page = 0;
     content = std::move(next);
     return true;
 }
@@ -136,7 +139,9 @@ void Panel::layout(int screenWidth, int screenHeight, int compactWidth, int comp
 
 PanelTap Panel::hit(int x, int y) const {
     if (y < 80 && x > width - 130) return PanelTap::Expand;
-    if (content.ai && y >= pageTop && x < width / 2) return x < width / 4 ? PanelTap::Previous : PanelTap::Next;
+    if (content.ai && !content.solving && y >= pageTop && x < width / 2) {
+        return x < width / 4 ? PanelTap::Previous : PanelTap::Next;
+    }
     if (content.ai && y >= modeTop && y < modeTop + modeH) {
         if (x >= 14 && x < width / 2 - 5) return PanelTap::Single;
         if (x >= width / 2 + 5 && x < width - 14) return PanelTap::Multi;
@@ -148,10 +153,21 @@ PanelTap Panel::hit(int x, int y) const {
 }
 
 bool Panel::pageBy(int offset) {
+    if (content.solving) return false;
     const int next = page + offset;
     if (next < 0 || next >= pages) return false;
     page = next;
     return true;
+}
+
+int Panel::layerWidth(int screenWidth, int compactWidth) const {
+    return expanded ? screenWidth * 2 / 3 : std::min(screenWidth, compactWidth);
+}
+
+int Panel::layerHeight(int screenHeight, int compactHeight) const {
+    if (expanded) return screenHeight * 4 / 5;
+    if (compactHeight > 0) return compactHeight;
+    return std::min(screenHeight, kCompactLayerHeight);
 }
 
 bool Panel::draw(ANativeWindow_Buffer& buffer) {
@@ -216,13 +232,16 @@ bool Panel::draw(ANativeWindow_Buffer& buffer) {
     const int third = width / 3;
     button(14, third - 5, U"截图", grayButton, ink, actionTop, actionH);
     button(third + 5, 2 * third - 5,
-           decodeText(content.pending > 0 ? "解答 " + std::to_string(content.pending) : "解答"),
+           decodeText(content.solving ? "取消"
+                   : content.pending > 0 ? "解答 " + std::to_string(content.pending) : "解答"),
            blue, white, actionTop, actionH);
     button(2 * third + 5, width - 14, U"清空", grayButton, muted, actionTop, actionH);
     const int pageHeight = height - pageTop;
     canvas.rounded(14, pageTop + 1, width - 14, height - 14, 19, {238, 245, 255});
-    canvas.label(U"<", 14, pageTop, width / 4, pageHeight - 13, 34, page > 0 ? blue : muted);
-    canvas.label(U">", width / 4, pageTop, width / 2, pageHeight - 13, 34, page + 1 < pages ? blue : muted);
+    canvas.label(U"<", 14, pageTop, width / 4, pageHeight - 13, 34,
+                 !content.solving && page > 0 ? blue : muted);
+    canvas.label(U">", width / 4, pageTop, width / 2, pageHeight - 13, 34,
+                 !content.solving && page + 1 < pages ? blue : muted);
     const auto pageLabel = std::to_string(pages ? page + 1 : 0) + "/" + std::to_string(pages) + " 页";
     canvas.label(decodeText(pageLabel), width / 2, pageTop, width - 14, pageHeight - 13, 25, muted);
     return true;

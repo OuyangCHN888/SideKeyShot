@@ -25,6 +25,7 @@ import java.util.List;
 /** 把业务数据传给原生守护进程，并保留 Java 渲染作为兜底。 */
 final class OverlayBridge {
     static final int PANEL_WIDTH = 520;
+    private static final int COMPACT_LAYER_HEIGHT = 1184;
     static final int ACTION_BUTTON_HEIGHT = 64;
     static final int PAGE_ROW_HEIGHT = 112;
     private static final int MODE_BUTTON_HEIGHT = 54;
@@ -104,7 +105,7 @@ final class OverlayBridge {
         try {
             RootShell.exec("pkill -f '^" + JAVA_DAEMON + "$'", 3000);
             File folder = dir(context);
-            writePanel(folder, 0, 0, "就绪", "", "", true, false, false, 0);
+            writePanel(folder, 0, 0, "就绪", "", "", true, false, false, false, 0);
             writeJavaStop(folder, false);
             String command = "CLASSPATH=" + NativeOverlay.quote(context.getPackageCodePath())
                     + " exec app_process /system/bin --nice-name=" + JAVA_DAEMON + " local.sidekeyshot.OverlayDaemon "
@@ -183,15 +184,17 @@ final class OverlayBridge {
     /** 返回面板宽高和实际页码，供透明触摸层同步。 */
     static synchronized Panel update(Context context, int sent, int pending, String status,
                                      String answer, String roundCost, boolean aiMode, boolean single,
-                                     boolean expanded, int page) {
+                                     boolean solving, boolean expanded, int page) {
         NativeOverlay connected = nativeDaemon;
         if (connected == null || !connected.isAlive()) {
-            return writePanel(dir(context), sent, pending, status, answer, roundCost, aiMode, single, expanded, page);
+            return writePanel(dir(context), sent, pending, status, answer, roundCost, aiMode, single,
+                    solving, expanded, page);
         }
         try {
             connected.send(new JSONObject().put("cmd", "content").put("status", status)
                     .put("pending", pending).put("sent", sent).put("answer", answer)
-                    .put("cost", roundCost).put("ai", aiMode).put("single", single).toString());
+                    .put("cost", roundCost).put("ai", aiMode).put("single", single)
+                    .put("solving", solving).toString());
         } catch (JSONException error) {
             android.util.Log.w("SideKeyShotNative", "无法编码面板内容", error);
         }
@@ -243,10 +246,21 @@ final class OverlayBridge {
     }
 
     private static Panel writePanel(File folder, int sent, int pending, String status,
-                                    String answer, String roundCost, boolean aiMode, boolean single, boolean expanded,
-                                    int requestedPage) {
+                                    String answer, String roundCost, boolean aiMode, boolean single,
+                                    boolean solving, boolean expanded, int requestedPage) {
         int[] result = new int[4];
-        Bitmap bitmap = render(sent, pending, status, answer, roundCost, aiMode, single, expanded, requestedPage, result);
+        Bitmap bitmap = render(sent, pending, status, answer, roundCost, aiMode, single, solving,
+                expanded, requestedPage, result);
+        // Java 兜底也按一页容量输出透明画布，避免每多一行就重建图层。
+        int capacityHeight = expanded ? Math.round(expandHeight())
+                : Math.min(screenHeight, COMPACT_LAYER_HEIGHT);
+        if (capacityHeight > bitmap.getHeight()) {
+            Bitmap padded = Bitmap.createBitmap(bitmap.getWidth(), capacityHeight, Bitmap.Config.ARGB_8888);
+            Canvas paddedCanvas = new Canvas(padded);
+            paddedCanvas.drawBitmap(bitmap, 0, 0, null);
+            bitmap.recycle();
+            bitmap = padded;
+        }
         File target = new File(folder, "panel.png");
         File temp = new File(folder, "panel.png.tmp");
         try (FileOutputStream output = new FileOutputStream(temp)) {
@@ -260,11 +274,12 @@ final class OverlayBridge {
 
     static Bitmap preview(boolean expanded) {
         String sample = "01  选择题\n答案：C\n\n02  计算题\n设 f(x) = x² + 2x。\n则 f′(x) = 2x + 2。\n当 x = 1 时，f′(1) = 4。";
-        return render(0, 2, "就绪", sample, "本轮约 ¥0.0123", true, false, expanded, 0, null);
+        return render(0, 2, "就绪", sample, "本轮约 ¥0.0123", true, false, false, expanded, 0, null);
     }
 
     private static Bitmap render(int sent, int pending, String status, String answer, String roundCost,
-                                 boolean aiMode, boolean single, boolean expanded, int requestedPage, int[] result) {
+                                 boolean aiMode, boolean single, boolean solving, boolean expanded,
+                                 int requestedPage, int[] result) {
         boolean hasAnswer = aiMode && answer != null && !answer.trim().isEmpty();
         int width = expanded ? Math.round(expandWidth()) : PANEL_WIDTH;
         int fontSize = expanded ? 34 : ANSWER_FONT;
@@ -358,7 +373,7 @@ final class OverlayBridge {
                     "截图", Color.rgb(241, 245, 249), Color.rgb(15, 23, 42));
             drawButton(canvas, paint, 14 + buttonWidth + gap, buttonsTop,
                     14 + buttonWidth * 2 + gap, buttonsBottom,
-                    pending > 0 ? "解答 " + pending : "解答",
+                    solving ? "取消" : (pending > 0 ? "解答 " + pending : "解答"),
                     Color.rgb(37, 99, 235), Color.WHITE);
             drawButton(canvas, paint, 14 + buttonWidth * 2 + gap * 2, buttonsTop,
                     width - 14, buttonsBottom,

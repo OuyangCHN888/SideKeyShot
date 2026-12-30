@@ -13,15 +13,21 @@ struct Content {
     int sent = 0;
     bool ai = true;
     bool single = false;
+    bool solving = false;
 };
 
 enum class PanelTap { None, Expand, Previous, Next, Capture, Solve, Clear, Single, Multi };
+
+// 折叠态一页的图层容量。可见面板仍按内容高度自绘，余下区域保持透明。
+constexpr int kCompactLayerHeight = 1184;
 
 class Panel {
 public:
     bool valid() const { return font.valid(); }
     bool update(Content next);
     void layout(int screenWidth, int screenHeight, int compactWidth, int compactHeight);
+    int layerWidth(int screenWidth, int compactWidth) const;
+    int layerHeight(int screenHeight, int compactHeight) const;
     PanelTap hit(int x, int y) const;
     bool pageBy(int offset);
     bool draw(ANativeWindow_Buffer& buffer);
